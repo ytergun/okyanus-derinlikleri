@@ -1,0 +1,16 @@
+# Dependencies & build output
+node_modules/
+dist/
+.cache/
+
+# Legacy unused Blender drafts / binary exports (runtime uses procedural Three.js)
+blender/
+public/models/
+scripts/blender_creatures/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local

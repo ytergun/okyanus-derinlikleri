@@ -1,0 +1,201 @@
+:root {
+  --coral: #ff6b4a;
+  --coral-soft: rgba(255, 107, 74, 0.28);
+  --coral-glow: rgba(255, 107, 74, 0.45);
+  --bio-cyan: #38e8ff;
+  --bio-violet: #8b7bff;
+  --text-primary: #f4f8ff;
+  --text-muted: #9ab0cc;
+  --glass-bg: rgba(5, 13, 28, 0.66);
+  --glass-strong: rgba(4, 11, 24, 0.86);
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #030812;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Custom sleek coral-accented scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 107, 74, 0.45);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--coral);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+}
+
+.glass-panel {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 107, 74, 0.26);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-panel-subtle {
+  background: rgba(6, 15, 32, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(154, 176, 204, 0.16);
+}
+
+.coral-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 107, 74, 0.72);
+  background: rgba(255, 107, 74, 0.1);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.24s ease;
+  box-shadow: 0 0 18px rgba(255, 107, 74, 0.16);
+}
+
+.coral-pill-btn:hover {
+  background: rgba(255, 107, 74, 0.24);
+  border-color: var(--coral);
+  box-shadow: 0 0 24px rgba(255, 107, 74, 0.42);
+  transform: translateY(-1px);
+}
+
+.two-tone-heading {
+  font-family: var(--font-display);
+  font-weight: 300;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  line-height: 1.02;
+  margin: 0;
+}
+
+.two-tone-heading .coral {
+  color: var(--coral);
+}
+
+.two-tone-heading .white {
+  color: var(--text-primary);
+}
+
+@keyframes pulseSlow {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(6px);
+  }
+}
+
+.animate-scroll-cue {
+  animation: pulseSlow 2.2s ease-in-out infinite;
+}
+
+@keyframes radarSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.radar-spin {
+  animation: radarSpin 14s linear infinite;
+}
+
+@keyframes reticlePulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+.reticle-pulse {
+  animation: reticlePulse 1.6s ease-in-out infinite;
+}
+
+/* Mobile & Tablet Responsive Refinements (390px - 768px) */
+@media (max-width: 768px) {
+  .navbar-header {
+    width: calc(100vw - 20px) !important;
+    top: 10px !important;
+  }
+
+  .navbar-subtitle {
+    display: none !important;
+  }
+
+  .depth-ruler-right {
+    display: none !important;
+  }
+
+  .depth-ruler-left {
+    left: 4px !important;
+    width: 34px !important;
+    top: 76px !important;
+    bottom: 84px !important;
+  }
+
+  .story-section-hero {
+    padding: 0 18px 0 44px !important;
+  }
+
+  .story-section-card {
+    left: 44px !important;
+    right: 12px !important;
+    justify-content: center !important;
+  }
+
+  .telemetry-bar-wrap {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: 10px !important;
+    flex-direction: column-reverse !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  .creature-modal-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
