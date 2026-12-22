@@ -2,8 +2,9 @@
 
 **BİLP2135 Web II Final Projesi** kapsamında geliştirilen, kullanıcıların okyanus yüzeyinden (`0 m`) Mariana Çukuru'nun en derin noktasına (`10.935 m — Challenger Deep`) kadar 5 okyanus kuşağını, 18 prosedürel 3B deniz canlısını ve 3 tarihi batığı/aracı etkileşimli olarak keşfedip kendi **Dalış Keşif Raporunu** oluşturabildiği 3B web uygulamasıdır.
 
-- **Canlı Uygulama Bağlantısı:** _(GitHub Pages veya Netlify'a yayımlandıktan sonra bağlantıyı buraya ekleyin)_
-- **3B Canlı Galerisi (18 Tür):** `/?galeri`
+- **Canlı Uygulama Bağlantısı:** https://ytergun.github.io/okyanus-derinlikleri/
+- **3B Canlı Galerisi (18 Tür):** https://ytergun.github.io/okyanus-derinlikleri/?galeri
+- **Kaynak Kod Deposu:** https://github.com/ytergun/okyanus-derinlikleri
 - **Deneme Hesabı:** Gerekmemektedir — uygulama kurulum veya giriş gerektirmeden tarayıcıda tek tıklamayla çalışır.
 
 ---
