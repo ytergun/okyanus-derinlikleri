@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { wavesToGLSL } from './waves';
+import { SWELL, wavesToGLSL } from './waves';
 
 /**
  * Photorealistic Custom GLSL Ocean Surface Shader:
- * - 6 layered Gerstner swells in vertex shader
+ * - 8 layered Gerstner swells in vertex shader
  * - 4-octave scrolling water normal map + GGX sun specular glitter + Schlick Fresnel
  * - Wave-crest subsurface scattering + lacy whitecap foam + hull contact foam ring
  * - Underwater underside (!gl_FrontFacing): bright Snell's Window + Voronoi caustics
@@ -12,11 +12,18 @@ export function createOceanSurfaceMaterial(waterNormalMap: THREE.Texture): THREE
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(0.35, 0.168, -0.88).normalize() },
+      uSunDir: { value: new THREE.Vector3(0.32, 0.20, -0.88).normalize() },
       uCamPos: { value: new THREE.Vector3(0, 10, 26) },
       uNormalMap: { value: waterNormalMap },
       uShipPos: { value: new THREE.Vector3(7.4, 0, -4.4) },
       uShipYaw: { value: 0 },
+      uHull: { value: new THREE.Vector2() },
+      uHullSlope: { value: new THREE.Vector2() },
+      uSwell: { value: null },
+      uSwellReady: { value: false },
+      uFerryReady: { value: false },
+      uReflection: { value: null },
+      uReflectView: { value: new THREE.Matrix4() },
       uRipples: {
         value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -100, 0)),
       },
@@ -26,6 +33,20 @@ export function createOceanSurfaceMaterial(waterNormalMap: THREE.Texture): THREE
     vertexShader: /* glsl */ `
       uniform float uTime;
       uniform vec4 uRipples[12];
+      uniform bool uFerryReady;
+      uniform vec3 uShipPos;
+      uniform vec2 uHull;
+      uniform vec2 uHullSlope;
+      uniform float uShipYaw;
+      uniform highp sampler3D uSwell;
+      uniform bool uSwellReady;
+      const float spacing = ${SWELL.span.toFixed(1)} / ${SWELL.size.toFixed(1)};
+
+      float swellHeight(vec2 pos) {
+        vec3 uvw = vec3(pos / ${SWELL.span.toFixed(1)}, uTime / ${SWELL.seconds.toFixed(1)});
+        uvw += 0.5 / vec3(${SWELL.size.toFixed(1)}, ${SWELL.size.toFixed(1)}, ${SWELL.frames.toFixed(1)});
+        return (texture(uSwell, uvw).r * 255.0 - 128.0) * ${SWELL.unit.toFixed(9)};
+      }
       varying vec3 vWorldPos;
       varying vec3 vNormal;
       varying float vWaveHeight;
@@ -77,16 +98,48 @@ ${wavesToGLSL()}
 
         float rippleFoam = 0.0;
         vec2 baseXZ = worldBase.xz + disp.xz;
+        if (uSwellReady) {
+          vec2 dx = vec2(spacing, 0.0);
+          vec2 dz = dx.yx;
+          vec2 slope = vec2(swellHeight(baseXZ + dx) - swellHeight(baseXZ - dx),
+                            swellHeight(baseXZ + dz) - swellHeight(baseXZ - dz)) / (2.0 * spacing);
+          disp.y += swellHeight(baseXZ);
+          tangent.y += dot(slope, tangent.xz);
+          binormal.y += dot(slope, binormal.xz);
+        }
+        // A submerged hull displaces the water. Match the waterline to the
+        // moving hull and smoothly restore the original swells beyond its sides.
+        if (uFerryReady) {
+          vec2 offset = baseXZ - uShipPos.xz;
+          float c = cos(uShipYaw);
+          float s = sin(uShipYaw);
+          vec2 local = mat2(c, s, -s, c) * offset;
+          float width = uHull.y * (1.0 - 0.89 * smoothstep(0.53, 1.02, local.x / uHull.x));
+          float edge = max(abs(local.x) - uHull.x, abs(local.y) - width);
+          float contact = 0.78 * (1.0 - smoothstep(-0.2, 1.6, edge));
+          disp.y = mix(disp.y, uShipPos.y + dot(offset, uHullSlope), contact);
+          tangent.y = mix(tangent.y, dot(tangent.xz, uHullSlope), contact);
+          binormal.y = mix(binormal.y, dot(binormal.xz, uHullSlope), contact);
+        }
         for (int i = 0; i < 12; i++) {
           vec4 rInfo = uRipples[i];
           if (rInfo.w <= 0.0) continue;
-          float r = distance(baseXZ, rInfo.xy);
           float age = uTime - rInfo.z;
-          if (age > 0.0 && age < 5.0) {
-            float ring = rInfo.w * sin(r * 4.2 - age * 8.5) * exp(-age * 0.8) * exp(-abs(r - age * 2.6) * 0.9);
-            disp.y += ring;
-            rippleFoam += abs(ring) * 1.6;
-          }
+          if (age <= 0.0 || age > 4.0) continue;
+          vec2 offset = baseXZ - rInfo.xy;
+          float radius = length(offset);
+          float front = radius - age * 3.3;
+          if (abs(front) > 3.4) continue;
+
+          // Analytic ring slope bends reflected light even after the splash subsides.
+          float envelope = rInfo.w * exp(-age * 0.82 - front * front * 0.56);
+          float ring = envelope * cos(front * 4.6);
+          vec2 slope = offset / max(radius, 0.001) *
+            (-4.6 * envelope * sin(front * 4.6) - 1.12 * front * ring);
+          tangent.y += dot(slope, tangent.xz);
+          binormal.y += dot(slope, binormal.xz);
+          disp.y += ring;
+          rippleFoam += abs(ring) * 2.1;
         }
         vRippleFoam = rippleFoam;
 
@@ -94,7 +147,7 @@ ${wavesToGLSL()}
         vWorldPos = displacedWorld;
         vWaveHeight = disp.y;
         vNormal = normalize(cross(binormal, tangent));
-        vCrestFactor = clamp((disp.y + 0.3) * 0.72 + (1.0 - vNormal.y) * 2.2, 0.0, 1.5);
+        vCrestFactor = clamp(1.0 - tangent.x * binormal.z + tangent.z * binormal.x, 0.0, 1.0);
 
         gl_Position = projectionMatrix * viewMatrix * vec4(displacedWorld, 1.0);
       }
@@ -106,6 +159,10 @@ ${wavesToGLSL()}
       uniform sampler2D uNormalMap;
       uniform vec3 uShipPos;
       uniform float uShipYaw;
+      uniform bool uFerryReady;
+      uniform vec2 uHull;
+      uniform sampler2D uReflection;
+      uniform mat4 uReflectView;
       varying vec3 vWorldPos;
       varying vec3 vNormal;
       varying float vWaveHeight;
@@ -133,16 +190,19 @@ ${wavesToGLSL()}
         float a = roughness * roughness;
         float a2 = a * a;
         float denom = (NoH * NoH) * (a2 - 1.0) + 1.0;
-        return a2 / (3.14159265 * denom * denom + 0.0001);
+        return a2 / (3.14159265 * denom * denom + 0.000001);
       }
 
       vec3 sampleMultiScaleNormal(vec2 worldXZ, float t, float distFade) {
-        vec3 n1 = texture2D(uNormalMap, worldXZ * 0.055 + vec2(t * 0.022, t * 0.015)).xyz * 2.0 - 1.0;
-        vec3 n2 = texture2D(uNormalMap, worldXZ * 0.13 - vec2(t * 0.032, -t * 0.024)).xyz * 2.0 - 1.0;
-        vec3 n3 = texture2D(uNormalMap, worldXZ * 0.34 + vec2(-t * 0.045, t * 0.038)).xyz * 2.0 - 1.0;
-        vec3 n4 = texture2D(uNormalMap, worldXZ * 0.85 + vec2(t * 0.06, -t * 0.05)).xyz * 2.0 - 1.0;
-        vec3 micro = normalize(n1 * 0.45 + n2 * 0.32 + n3 * 0.18 * distFade + n4 * 0.10 * distFade);
-        return vec3(micro.x, micro.z, micro.y);
+        vec2 swell = worldXZ + 0.52 * sin(worldXZ.yx * 0.73 + t * 0.36);
+        vec2 crossSea = mat2(0.8, -0.6, 0.6, 0.8) * swell;
+        vec2 n1 = texture2D(uNormalMap, swell * 0.039 + vec2(0.006, -0.024) * t).xy;
+        vec2 n2 = texture2D(uNormalMap, crossSea * 0.074 - vec2(0.019, 0.035) * t).xy;
+        vec2 n3 = texture2D(uNormalMap, worldXZ * 0.18 + vec2(-0.038, -0.066) * t).xy;
+        vec2 n4 = texture2D(uNormalMap, worldXZ * 0.42 + vec2(0.062, -0.092) * t).xy;
+        vec2 slope = (n1 - 0.5) * 0.32 + (n2 - 0.5) * 0.19
+          + ((n3 - 0.5) * 0.096 + (n4 - 0.5) * 0.044) * distFade;
+        return vec3(slope.x, 0.0, slope.y);
       }
 
       void main() {
@@ -152,63 +212,71 @@ ${wavesToGLSL()}
         float detailFade = 1.0 - smoothstep(24.0, 160.0, dist);
 
         vec3 mic = sampleMultiScaleNormal(vWorldPos.xz, uTime, detailFade);
-        vec3 N = normalize(vNormal + vec3(mic.x, 0.0, mic.z) * (0.48 + 0.25 * detailFade));
+        // Capillary waves catch the sun along the steeper faces of the swells.
+        vec2 p = vWorldPos.xz + mic.xz * 0.28;
+        vec3 phase = vec3(dot(p, vec2(3.7, 6.9)), dot(p, vec2(-8.3, 4.6)),
+                          dot(p, vec2(4.1, -13.5))) - vec3(5.8, 6.7, 8.5) * uTime;
+        vec3 chop = cos(phase) * vec3(0.044, 0.032, 0.021) * detailFade;
+        mic.xz += vec2(0.47, 0.88) * chop.x + vec2(-0.87, 0.48) * chop.y +
+                  vec2(0.29, -0.96) * chop.z;
+        vec3 N = normalize(vNormal + mic * (0.52 + 0.48 * detailFade));
 
         if (gl_FrontFacing) {
-          float NoV = max(dot(N, V), 0.001);
-          float fresnel = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
-
-          // Golden-hour sky reflection color
+          float NoV = clamp(dot(N, V), 0.0, 1.0);
+          float fresnel = 0.035 + 0.965 * pow(1.0 - NoV, 5.0);
           vec3 R = reflect(-V, N);
-          float ry = clamp(R.y, 0.0, 1.0);
-          vec3 skyZenith = vec3(0.05, 0.18, 0.36);
-          vec3 skyMid = vec3(0.24, 0.42, 0.60);
-          vec3 skyPeach = vec3(1.0, 0.68, 0.46);
-          vec3 skyRefl = mix(skyPeach, skyMid, smoothstep(0.0, 0.26, ry));
-          skyRefl = mix(skyRefl, skyZenith, smoothstep(0.22, 0.78, ry));
-
-          // Sun corona reflection & sharp GGX glittering sun path
+          float elevation = clamp(R.y, 0.0, 1.0);
+          vec3 skyRefl = mix(vec3(0.68, 1.03, 1.39), vec3(0.145, 0.29, 0.52),
+                             smoothstep(0.02, 0.54, elevation));
+          skyRefl = mix(vec3(0.015, 0.09, 0.18), skyRefl, smoothstep(-0.12, 0.10, R.y));
           vec3 L = normalize(uSunDir);
           vec3 H = normalize(L + V);
           float NoH = max(dot(N, H), 0.0);
-          float specGGX = ggxDistribution(NoH, 0.048) * 0.036;
-          float sunCorona = pow(max(dot(R, L), 0.0), 18.0) * 0.62;
-          vec3 sunCol = vec3(1.0, 0.80, 0.56) * specGGX + vec3(1.0, 0.64, 0.40) * sunCorona;
+          float glitter = ggxDistribution(NoH, 0.182) * 0.027;
+          float sheen = pow(max(dot(R, L), 0.0), 26.0) * 0.17;
+          vec3 sunCol = vec3(1.0, 0.98, 0.92) * (glitter + sheen);
 
-          // Deep Atlantic water absorption + vivid turquoise crest subsurface scattering
-          vec3 deepWater = vec3(0.008, 0.075, 0.145);
-          vec3 shallowGlow = vec3(0.04, 0.46, 0.55);
-          float sss = pow(clamp(vWaveHeight * 0.95 + 0.42, 0.0, 1.0), 2.2) *
-                      (0.35 + 0.65 * pow(max(0.0, dot(V, -L)), 2.0));
-          vec3 waterBody = mix(deepWater, shallowGlow, sss * 0.82);
-
-          // Lacy fBm whitecap foam + subtle hull waterline foam collar around ship
-          float f1 = noise2D(vWorldPos.xz * 1.45 + uTime * 0.35);
-          float f2 = noise2D(vWorldPos.xz * 3.8 - uTime * 0.55);
-          float foamNoise = f1 * 0.62 + f2 * 0.38;
-          float crestFoam = smoothstep(0.92, 1.38, vCrestFactor + foamNoise * 0.48);
+          float transmission = smoothstep(-0.45, 0.67, vWaveHeight) * 0.55 + vCrestFactor;
+          vec3 waterBody = mix(vec3(0.044, 0.088, 0.172), vec3(0.095, 0.231, 0.409), transmission);
+          float foamNoise = noise2D(vWorldPos.xz * 2.6 + uTime * 0.22) * 0.56
+                          + noise2D(vWorldPos.xz * 9.1 - uTime * 0.46) * 0.44;
+          float crestFoam = smoothstep(0.38, 0.61, vCrestFactor + foamNoise * 0.17);
 
           vec2 shipRel = vWorldPos.xz - uShipPos.xz;
           float cy = cos(uShipYaw);
           float sy = sin(uShipYaw);
           vec2 localShip = vec2(shipRel.x * cy - shipRel.y * sy, shipRel.x * sy + shipRel.y * cy);
-          float hullEllip = length(vec2((localShip.x - 0.4) / 6.2, localShip.y / 1.95));
-          float sternDistance = max(0., -localShip.x - 4.4);
-          float wake = exp(-sternDistance*.15) * smoothstep(0.,2.,sternDistance) *
-            exp(-abs(abs(localShip.y)-1.15-.24*sternDistance)*1.45) *
-            smoothstep(.24,.78,noise2D(localShip*vec2(1.5,5.)+vec2(uTime*.88,0.)));
-          float hullFoam = (1.0 - smoothstep(0.92, 1.24, hullEllip)) * smoothstep(0.32, 0.75, foamNoise);
+          // The flare follows the tapered bow and widens into the stern wash.
+          float along = localShip.x / uHull.x;
+          float hullWidth = uHull.y * (1.0 - 0.92 * smoothstep(0.49, 1.02, along));
+          float margin = abs(localShip.y) - hullWidth;
+          float distanceToHull = max(margin, abs(localShip.x) - uHull.x);
+          float shade = uFerryReady ? exp(-max(distanceToHull, 0.0) * 0.58) : 0.0;
+          float hullFoam = exp(-abs(distanceToHull) * 2.5)
+                         * smoothstep(0.2, 0.69, foamNoise);
+          float aft = -localShip.x - uHull.x;
+          float wash = smoothstep(-0.65, 1.8, aft) * exp(-max(0.0, aft) * 0.11);
+          float wake = wash * (0.65 + 0.35 * cos(margin * 5.0 - aft * 1.3))
+                     * exp(-max(0.0, margin - 0.23 * aft) * 2.4);
+          float bow = uHull.x - localShip.x;
+          float bowWave = exp(-abs(abs(localShip.y) - 0.31 * bow) * 3.0)
+                        * smoothstep(-0.2, 1.5, bow) * exp(-abs(bow) * 0.16);
+          float shipFoam = uFerryReady ? hullFoam * 0.95 + (wake + bowWave) * foamNoise * 1.42 : 0.0;
+          float totalFoam = clamp(crestFoam * 0.54 + shipFoam + vRippleFoam * smoothstep(0.18, 0.87, foamNoise) * 0.52, 0.0, 1.0);
 
-          float totalFoam = clamp(crestFoam * 0.75 + hullFoam * 0.85 + wake*.78 + clamp(vRippleFoam, 0.0, 0.6), 0.0, 0.95);
-
-          vec3 col = mix(waterBody, skyRefl, clamp(fresnel, 0.0, 0.94)) + sunCol;
-          col = mix(col, vec3(0.92, 0.96, 0.99), totalFoam);
-
-          // Distance atmospheric horizon blend
-          float fogFactor = smoothstep(55.0, 225.0, dist);
-          col = mix(col, vec3(0.76, 0.54, 0.46), fogFactor * 0.86);
-
-          gl_FragColor = vec4(pow(max(col,vec3(0.)),vec3(2.1))*.78, 0.97);
+          vec4 projected = uReflectView * vec4(vWorldPos.x, 0.0, vWorldPos.z, 1.0);
+          vec2 uv = projected.xy / max(0.001, projected.w) * 0.5 + 0.5;
+          uv += vec2(N.x * 0.052, N.z * 0.19 + vWaveHeight * 0.024);
+          vec4 ferry = texture2D(uReflection, clamp(uv, 0.001, 0.999));
+          float reflectMask = smoothstep(0.0, 0.06, min(uv.x, 1.0 - uv.x)) *
+                              smoothstep(0.0, 0.03, min(uv.y, 1.0 - uv.y));
+          float visibility = uFerryReady ? reflectMask * ferry.a * smoothstep(0.02, 0.7, uCamPos.y) : 0.0;
+          skyRefl = mix(skyRefl, ferry.rgb * 0.8, visibility);
+          vec3 col = mix(waterBody, skyRefl, 0.115 + 0.76 * fresnel);
+          col = (col + sunCol * (1.0 - visibility)) * (1.0 - shade * 0.66);
+          col = mix(col, vec3(0.76, 0.93, 1.05), totalFoam);
+          col = mix(col, vec3(0.197, 0.353, 0.562), smoothstep(27.0, 125.0, dist));
+          gl_FragColor = vec4(col, 1.0);
         } else {
           // Underwater looking UP at surface (Snell's Window + Voronoi caustics)
           vec3 nDown = -N;
@@ -232,13 +300,13 @@ ${wavesToGLSL()}
 }
 
 /**
- * 5-Octave Volumetric Golden-Hour Sky Dome with clean underwater dissolution
+ * 5-Octave Daylight Sky Dome with clean underwater dissolution
  */
 export function createSkyDomeMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(0.35, 0.168, -0.88).normalize() },
+      uSunDir: { value: new THREE.Vector3(0.32, 0.20, -0.88).normalize() },
       uDeepColor: { value: new THREE.Color('#084b73') },
       uUnderwaterBlend: { value: 0.0 },
     },
@@ -288,98 +356,39 @@ export function createSkyDomeMaterial(): THREE.ShaderMaterial {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -0.25, 1.0);
 
-        vec3 zenith = vec3(0.05, 0.16, 0.34);
-        vec3 midSky = vec3(0.24, 0.42, 0.60);
-        vec3 horizon = vec3(0.96, 0.62, 0.44);
+        vec3 zenith = vec3(0.20, 0.42, 0.69);
+        vec3 midSky = vec3(0.39, 0.62, 0.87);
+        vec3 horizon = vec3(0.59, 0.74, 0.91);
         vec3 below = vec3(0.02, 0.08, 0.16);
 
         vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.25, max(h, 0.0)));
         col = mix(col, zenith, smoothstep(0.20, 0.78, max(h, 0.0)));
         if (h < 0.0) {
-          col = mix(horizon * 0.72, below, smoothstep(0.0, -0.18, h));
+          col = mix(horizon, below, smoothstep(0.025, 0.18, -h));
         }
 
         // Golden sun disc & wide Mie scatter glow
         float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
-        col += vec3(1.0, 0.66, 0.42) * pow(sunAmt, 6.0) * 0.38;
-        col += vec3(1.0, 0.82, 0.62) * pow(sunAmt, 42.0) * 0.55;
-        col += vec3(1.0, 0.94, 0.84) * smoothstep(0.9982, 0.9996, sunAmt) * 1.65;
+        col += vec3(0.85, 0.92, 1.0) * pow(sunAmt, 6.0) * 0.09;
+        col += vec3(1.0, 0.97, 0.9) * pow(sunAmt, 42.0) * 0.36;
+        col += vec3(1.0, 0.94, 0.84) * smoothstep(0.99965, 0.99987, sunAmt) * 1.65;
 
         // 5-octave sunlit volumetric cloud layer
         if (d.y > 0.015) {
           vec2 uv = d.xz / (d.y + 0.16);
-          float cloudDensity = fbm5(uv * 0.85 + vec2(uTime * 0.008, uTime * 0.003));
+          float cloudDensity = fbm5(uv * 1.96 + vec2(uTime * 0.008, uTime * 0.003));
           float cloudMask = smoothstep(0.37, 0.68, cloudDensity) *
                             smoothstep(0.015, 0.18, d.y) *
                             (1.0 - smoothstep(0.45, 0.92, d.y));
           float rimLight = pow(sunAmt, 2.5);
           vec3 cloudShadow = vec3(0.32, 0.38, 0.50);
-          vec3 cloudLit = mix(vec3(0.88, 0.82, 0.84), vec3(1.0, 0.76, 0.56), rimLight);
+          vec3 cloudLit = mix(vec3(0.88, 0.82, 0.84), vec3(1.0, 0.97, 0.93), rimLight);
           vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.42, 0.78, cloudDensity) * 0.8 + rimLight * 0.35);
-          col = mix(col, cloudCol, cloudMask * 0.84);
+          col = mix(col, cloudCol, cloudMask * 0.59);
         }
 
         col = mix(col, uDeepColor, clamp(uUnderwaterBlend, 0.0, 1.0));
         gl_FragColor = vec4(pow(max(col,vec3(0.)),vec3(2.1))*.78, 1.0);
-      }
-    `,
-  });
-}
-
-/**
- * Animated Kelvin V-wake & prop wash foam trail behind R/V ABİSAL
- */
-export function createShipWakeMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-    },
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      varying vec2 vUv;
-
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-      }
-
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-          f.y
-        );
-      }
-
-      void main() {
-        // vUv.x = 1 at stern, 0 far behind stern; vUv.y = 0.5 center axis
-        float trail = 1.0 - vUv.x;
-        float distFromCenter = abs(vUv.y - 0.5) * 2.0;
-
-        // Kelvin V-arms widening behind stern
-        float vArmPos = 0.14 + trail * 0.74;
-        float vArm = exp(-pow((distFromCenter - vArmPos) * 5.8, 2.0));
-        float propWash = exp(-pow(distFromCenter * 3.6, 2.0)) * (1.0 - trail * 0.65);
-
-        float n = noise(vec2(vUv.x * 18.0 + uTime * 1.4, vUv.y * 14.0)) * 0.65 +
-                  noise(vec2(vUv.x * 36.0 + uTime * 2.1, vUv.y * 28.0)) * 0.35;
-
-        float fadeBack = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));
-        float alpha = clamp((vArm * 0.65 + propWash * 0.85) * smoothstep(0.28, 0.78, n) * fadeBack, 0.0, 0.78);
-
-        gl_FragColor = vec4(0.92, 0.97, 1.0, alpha);
       }
     `,
   });

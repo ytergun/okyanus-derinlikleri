@@ -396,6 +396,23 @@ export const Navbar: React.FC<NavbarProps> = ({
               <ArrowRight size={13} />
             </button>
           </div>
+
+          <details className="surface-credits">
+            <summary>Gemi ve dalga modelleri</summary>
+            <p>
+              <a href="https://sketchfab.com/3d-models/viking-line-ms-europa-1993-c27533d9b3024e6c835d5f308a8f278e" target="_blank" rel="noreferrer">
+                Viking Line M/S Europa (1993)
+              </a> — FHA_studios. Model sahneye göre ölçeklendirildi.
+            </p>
+            <p>
+              <a href="https://sketchfab.com/3d-models/ocean-wave-f86f444dc7cc4458a0140f05a03c5896" target="_blank" rel="noreferrer">
+                ocean wave
+              </a> — Andrea Marziano. Dalga animasyonu etkileşimli bir su yüzeyine dönüştürüldü.
+            </p>
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+              CC BY 4.0 lisansı
+            </a>
+          </details>
         </div>
       )}
     </header>

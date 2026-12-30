@@ -288,6 +288,15 @@ body:has(dialog.ocean-modal[open]) {
 .story-section-hero p { max-width: min(43vw,570px) !important; margin-inline: 0 !important; }
 .story-section-hero > .font-mono-tech {max-width: 46vw;line-height:1.6}
 .catalog-select { display:none; }
+.surface-credits {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 14px;
+  line-height: 1.5;
+}
+.surface-credits summary {cursor: pointer}
+.surface-credits a {color: var(--bio-cyan)}
+.surface-credits p {margin: 6px 0}
 .zone-story button {min-width:0;overflow-wrap:anywhere}
 .zone-story img {flex-shrink:0}
 .zone-story button.coral-pill-btn {flex-shrink:0}
@@ -360,7 +369,8 @@ body:has(dialog.ocean-modal[open]) {
   .story-section-hero button {margin-top: 10px !important}
 }
 
-.clear-view :is(.story-section-hero,.story-section-card,.dive-end) {visibility:hidden}
+.clear-view :is(.story-section-hero,.story-section-card,.dive-end) {visibility: hidden}
+.clear-view .story-section-hero button {transition: none}
 .view-toggle {
   color:var(--text-primary);
   border-radius:50%;
@@ -371,6 +381,10 @@ body:has(dialog.ocean-modal[open]) {
   place-items:center;
 }
 .view-toggle[aria-pressed="true"] {color:var(--bio-cyan);border-color:currentColor}
+@media (max-width: 355px) {
+  .navbar-header > div:first-child button {padding-inline: 8px !important}
+  .navbar-header > div:first-child {padding-inline: 5px !important}
+}
 @media(max-width:420px) {
   .telemetry-bar-wrap button {font-size:9px !important;padding:6px 8px !important;letter-spacing:.04em !important}
   .telemetry-bar-wrap button.glass-panel {width:36px !important;height:36px !important}

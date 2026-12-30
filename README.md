@@ -13,7 +13,7 @@
 
 - **Hedef Kullanıcı:** Deniz biyolojisi, oşinografi ve su altı tarihine meraklı öğrenciler ve genel kullanıcılar.
 - **Problem:** Okyanus kuşakları (ışık, sıcaklık, hidrostatik basınç değişimleri) ve derin deniz canlıları çoğunlukla statik infografiklerle anlatılır; derinlik arttıkça ortamın ve yaşamın nasıl değiştiği somut olarak deneyimlenemez.
-- **Çözüm:** Kaydırma ve doğrudan derinlik seçimiyle gerçek zamanlı 3B dalış simülasyonu; dalga fiziğiyle hareket eden balıkçı teknesi, derinliğe bağlı ışık emilimi, imleç kontrollü dalış feneri, 360° incelenebilen 3B canlı ve batık modelleri (RMS Titanic dâhil) ile canlı ilerleme tutan **Dalış Keşif Raporu** akışı.
+- **Çözüm:** Kaydırma ve doğrudan derinlik seçimiyle gerçek zamanlı 3B dalış simülasyonu; dalga fiziğiyle hareket eden Viking Line M/S Europa, derinliğe bağlı ışık emilimi, imleç kontrollü dalış feneri, 360° incelenebilen 3B canlı ve batık modelleri (RMS Titanic dâhil) ile canlı ilerleme tutan **Dalış Keşif Raporu** akışı.
 
 ---
 
@@ -31,13 +31,20 @@
 
 - `src/data/oceanData.ts`: 5 okyanus kuşağı, 18 canlı ve 3 tarihi batık/araç verisi, derinlik–basınç–sıcaklık–ışık hesapları.
 - `src/engine/OceanEngine.ts`: Three.js sahne yönetimi, aşamalı (lazy) model yükleme, kamera fiziği, imleç dalış feneri ve raycasting etkileşimleri.
-- `src/engine/waves.ts` & `src/engine/shaders.ts`: CPU/GPU paylaşımlı 6 katmanlı Gerstner dalga fiziği, etkileşimli dalgacık shader'ı ve su altı optiği.
-- `src/engine/vessel.ts` & `src/engine/floaters.ts`: 3B balıkçı teknesi (`KARADENİZ-34`) ve yüzen şamandıra/kasaların 4 noktalı yüzerlik fiziği.
+- `src/engine/waves.ts` & `src/engine/shaders.ts`: Animasyonlu yükseklik verisi ve sekiz Gerstner dalgasıyla su yüzeyi, etkileşimli halkalar ve su altı optiği.
+- `src/engine/europa.ts`, `vessel.ts` ve `floaters.ts` gemi modelini yükler, su yüksekliğini örnekler ve gövdeyle şamandıranın hareketini hesaplar.
 - `src/engine/procedural/`: 18 deniz canlısının prosedürel 3B gövde, yüzgeç, doku ve vertex-shader yüzme animasyonu modülleri.
 - `src/engine/landmarks.ts`: 3B RMS Titanic pruva enkazı, USS Samuel B. Roberts ve DSV derin keşif denizaltısı modelleri.
 - `src/components/`: Duyarlı (mobil & masaüstü) arayüz bileşenleri (`Navbar`, `DepthRulers`, `TelemetryHUD`, `StorySections`, `CreatureModal`, `CatalogModal`, `ExpeditionReportModal`).
 
 ---
+
+## Yüzey etkileşimi ve model kaynakları
+
+Suya tıklayın veya dokunun. Sürükleyerek dalga izi bırakın. Gemiye dokunduğunuzda gövde sallanır ve pruvada su sıçrar.
+
+- [Viking Line M/S Europa (1993)](https://sketchfab.com/3d-models/viking-line-ms-europa-1993-c27533d9b3024e6c835d5f308a8f278e) — [FHA_studios](https://sketchfab.com/FHA_ships), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Özgün GLB dosyası sahnede ölçeklendirildi, konumlandırıldı ve dalga hareketine bağlandı.
+- [ocean wave](https://sketchfab.com/3d-models/ocean-wave-f86f444dc7cc4458a0140f05a03c5896) — [Andrea Marziano](https://sketchfab.com/3dartel), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modelin 20 şekil hedefi ve animasyon eğrisi, 192 × 192 çözünürlükte 40 karelik döngüsel yükseklik verisine dönüştürüldü. Etkileşim, su malzemesi, yansımalar ve köpük uygulama içinde hesaplanır.
 
 ## Kurulum ve Çevrim İçi Yayımlama
 

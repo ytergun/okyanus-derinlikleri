@@ -227,6 +227,7 @@ export function App() {
       <div
         ref={canvasHostRef}
         style={{
+          touchAction: 'pan-y pinch-zoom',
           position: 'fixed',
           inset: 0,
           zIndex: 1,

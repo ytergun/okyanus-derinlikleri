@@ -17,13 +17,12 @@ import { BubbleAndParticleSystem } from './BubbleSystem';
 import { AnimatedLandmark, createLandmarkModel } from './landmarks';
 import { createCreatureModel, ProceduralCreature } from './procedural/species';
 import { createSkyDomeMaterial } from './shaders';
-import { sampleWaveHeight } from './waves';
+import { intersectSurface } from './waves';
 
-const SUN_SURFACE_COLOR = new THREE.Color('#ffd8ad');
+const SUN_SURFACE_COLOR = new THREE.Color('#fff4e8');
 const SUN_DEEP_COLOR = new THREE.Color('#5fb4d6');
 const HEMI_SURFACE_COLOR = new THREE.Color('#a8ecff');
 const HEMI_DEEP_COLOR = new THREE.Color('#2a6f9a');
-const WATER_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const CENTER_NDC = new THREE.Vector2(0, 0);
 const _closestPt = new THREE.Vector3();
 const _hitPlane = new THREE.Vector3();
@@ -224,7 +223,7 @@ export class OceanEngine {
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight('#ffd8ad', 2.2);
-    this.sunLight.position.set(16, 28, 12);
+    this.sunLight.position.set(-9, 28, 16);
     if (container.clientWidth >= 960) {
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -232,7 +231,8 @@ export class OceanEngine {
       this.sunLight.shadow.mapSize.set(1024,1024);
       Object.assign(this.sunLight.shadow.camera, {left:-14,right:14,top:14,bottom:-14,near:1,far:70});
       this.sunLight.shadow.camera.updateProjectionMatrix();
-      this.sunLight.shadow.normalBias = .025;
+      this.sunLight.shadow.normalBias = 0.017;
+      this.sunLight.shadow.bias = -0.00012;
     }
     this.scene.add(this.sunLight);
 
@@ -314,19 +314,15 @@ export class OceanEngine {
       });
     }
 
-    this.env.boat.group.traverse(node => {
-      if (node instanceof THREE.Mesh && node !== this.env.boat.hitbox) {
-        node.castShadow = true;
-        node.receiveShadow = true;
-      }
-    });
     this.releaseScene = retainResources(this.scene);
     this.bindEvents();
     this.clock.start();
     this.animFrameId = requestAnimationFrame(this.loop);
-    setTimeout(() => {
-      if (!this.disposed) this.callbacks.onReady();
-    }, 120);
+    // Let the diver continue on a slow connection while the surface loads.
+    void Promise.race([this.env.ready, new Promise(resolve => setTimeout(resolve, 2800))])
+      .then(() => {
+        if (!this.disposed) this.callbacks.onReady();
+      });
   }
 
   private setupEnvironmentReflections() {
@@ -395,25 +391,26 @@ export class OceanEngine {
     if (this.paused) return;
     this.updatePointer(e);
 
-    if (this.currentDepth < 0) {
-      const now = this.clock.elapsedTime;
-      if (now - this.lastRippleTime > 0.12) {
-        this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-        if (this.raycaster.ray.intersectPlane(WATER_PLANE, _hitPlane)) {
-          if (_hitPlane.distanceTo(this.camera.position) < 40) {
-            this.lastRippleTime = now;
-            this.env.addRipple(_hitPlane.x, _hitPlane.z, 0.07);
-          }
-        }
-      }
+    if (this.currentDepth >= 0 || this.overControls(e)) return;
+    const now = this.clock.elapsedTime;
+    const dragging = (e.buttons & 1) !== 0;
+    if (now - this.lastRippleTime < (dragging ? 0.075 : 0.16)) return;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    if (intersectSurface(this.raycaster.ray, now, 55, _hitPlane, this.env.heightAt)) {
+      this.lastRippleTime = now;
+      this.env.addRipple(_hitPlane.x, _hitPlane.z, dragging ? 0.19 : 0.055);
     }
   };
 
+  // React can remove the menu before the window listener runs.
+  private overControls(e: MouseEvent) {
+    return e.composedPath().some(node => node instanceof Element &&
+      node.matches('button, input, a, dialog, [data-ui-interactive="true"]'));
+  }
+
   private onClick = (e: MouseEvent) => {
     if (this.paused) return;
-    // React may remove the menu before this window listener runs.
-    if (e.composedPath().some(node => node instanceof Element &&
-      node.matches('button, input, a, dialog, [data-ui-interactive="true"]'))) return;
+    if (this.overControls(e)) return;
 
     this.updatePointer(e);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
@@ -433,11 +430,8 @@ export class OceanEngine {
         fn?.();
         return;
       }
-      if (this.raycaster.ray.intersectPlane(WATER_PLANE, _hitPlane)) {
-        if (_hitPlane.distanceTo(this.camera.position) < 60) {
-          this.env.splashAt(_hitPlane.x, _hitPlane.z);
-          return;
-        }
+      if (intersectSurface(this.raycaster.ray, this.clock.elapsedTime, 68, _hitPlane, this.env.heightAt)) {
+        this.env.splashAt(_hitPlane.x, _hitPlane.z);
       }
     } else if (this.currentDepth > 0) {
       _burstPos.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, 8);
@@ -453,16 +447,18 @@ export class OceanEngine {
     this.parallaxSmooth.lerp(this.parallaxTarget, 0.06);
 
     const surfaceBlend = depth < 0 ? Math.min(1, Math.max(0, -depth / 40)) : 0;
-    const portrait = THREE.MathUtils.clamp((1.16 - this.camera.aspect) * 1.6, 0, 1);
-    const camX = portrait * surfaceBlend * 6.5 + this.parallaxSmooth.x * 1.15 + Math.sin(time * 0.32) * 0.22;
-    const waveBob = depth < 0 ? sampleWaveHeight(camX, 6, time) * 0.35 * surfaceBlend : 0;
+    const portrait = this.container.clientWidth <= 768 && this.container.clientHeight > 440 ? 1 : 0;
+    const offset = portrait * surfaceBlend * 6.94;
+    const camX = offset + this.parallaxSmooth.x * 0.76 + Math.sin(time * 0.32) * 0.22;
+    const waveBob = depth < 0 ? this.env.heightAt(camX, 6, time) * 0.35 * surfaceBlend : 0;
     const camY = worldY + waveBob;
-    const camZ = THREE.MathUtils.lerp(13.8 + portrait*6, 16.5 + portrait*14, surfaceBlend);
+    const surfaceZ = Math.max(16.5, (36.8 - 20 * portrait) / this.camera.aspect - 5.5);
+    const camZ = THREE.MathUtils.lerp(13.8 + portrait * 6, surfaceZ, surfaceBlend);
 
     const currentSway =
       depth > 0 ? Math.sin(time * 0.27) * 0.35 * THREE.MathUtils.clamp(depth / 50, 0, 1) : 0;
-    const lookX = portrait * surfaceBlend * 6.5 + this.parallaxSmooth.x * 0.28 + currentSway;
-    const lookY = THREE.MathUtils.lerp(worldY - 0.5, 1.35 + portrait * 5, surfaceBlend);
+    const lookX = offset + this.parallaxSmooth.x * 0.42 + currentSway;
+    const lookY = THREE.MathUtils.lerp(worldY - 0.5, 1.65 + portrait * THREE.MathUtils.clamp(10.7 - 10 * this.camera.aspect, 3.1, 6.3), surfaceBlend);
     const lookZ = THREE.MathUtils.lerp(-3.5, -8.5, surfaceBlend);
 
     this.camera.position.set(camX, camY, camZ);
@@ -473,7 +469,7 @@ export class OceanEngine {
     );
 
     this.camera.updateMatrixWorld();
-    const waveAtCam = sampleWaveHeight(camX, camZ, time);
+    const waveAtCam = this.env.heightAt(camX, camZ, time);
     const underwater = this.camera.position.y < waveAtCam;
     const effectiveDepth = underwater && depth < 5 ? 5 : depth;
 
@@ -854,6 +850,7 @@ export class OceanEngine {
 
     this.syncSurveyLights();
     this.updateHoverRaycast();
+    if (this.currentDepth < 0) this.env.reflectShip(this.renderer, this.camera);
 
     if (time - this.lastTelemetryTime > 0.045 &&
         (this.lastProgress !== this.smoothScrollT || this.lastVelocity !== scrollVelocity)) {
@@ -876,6 +873,7 @@ export class OceanEngine {
     window.removeEventListener('click', this.onClick);
     for (const group of this.releases.keys()) this.unload(group);
     this.releases.clear();
+    this.env.dispose();
     this.optics.dispose();
     this.sunLight.shadow.dispose();
     this.releaseScene();

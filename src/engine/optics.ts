@@ -12,6 +12,8 @@ export class DiveOptics {
   constructor(private renderer: THREE.WebGLRenderer) {
     this.target = new THREE.WebGLRenderTarget(1,1,{
       type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      // Smooth thin railings and rows of windows on standard-DPI displays.
+      samples: renderer.getPixelRatio() <= 1.25 && renderer.capabilities.maxSamples >= 4 ? 4 : 0,
       depthTexture: new THREE.DepthTexture(1,1),
     });
     this.material = new THREE.ShaderMaterial({
@@ -63,20 +65,6 @@ export class DiveOptics {
           }
           color=mix(color,soft*.125,.18+.36*defocus);
           color=color*(1.-.058*ao)+bleed*.003+halo*.023;
-          if(meters<0. && abs(world.y)<1.25 && depth<65. && screen.x>900.){
-            // March reflected view rays against the depth buffer, reject other waves.
-            vec3 normal=faceNormal;
-            vec3 r=reflect(normalize(pos),normal);
-            for(int j=1;j<=12;j++){
-              vec3 q=pos+r*(.19*float(j)+.068*float(j*j));
-              vec2 uv=.5-.5*q.xy/(q.z*vec2(invProj[0][0],invProj[1][1]));
-              if(any(lessThan(uv,vec2(.0)))||any(greaterThan(uv,vec2(1.)))) break;
-              float diff=-q.z-distanceAt(uv);
-              if(diff>=0. && diff<1.4 && (eyeWorld*vec4(q,1.)).y>.65){
-                color=mix(color,source(uv),.28*(1.-float(j)/13.)); break;
-              }
-            }
-          }
           if(meters>0.){
             float above=exp(-meters*.012);
             vec2 focus=(st-.5-lamp*.5)*vec2(screen.x/screen.y,1.);

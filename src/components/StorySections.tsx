@@ -77,7 +77,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
             textShadow: '0 2px 16px rgba(0,0,0,0.75)',
           }}
         >
-          KARADENİZ-34 BALIKÇI TEKNESİ • 0 M → 10.935 M CHALLENGER DEEP
+          VIKING LINE M/S EUROPA • 1993 • 0 M → 10.935 M
         </div>
 
         <h1
