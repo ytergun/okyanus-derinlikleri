@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-type Resource = THREE.BufferGeometry | THREE.Material | THREE.Texture;
+type Resource = THREE.InstancedMesh | THREE.BufferGeometry | THREE.Material | THREE.Texture;
 const owners = new WeakMap<Resource, number>();
 
 // A model and its preview can share cached textures across WebGL contexts.
@@ -10,6 +10,7 @@ export function retainResources(root: THREE.Object3D) {
     if (value instanceof THREE.Texture && !value.isRenderTargetTexture) resources.add(value);
   }
   root.traverse(node => {
+    if (node instanceof THREE.InstancedMesh) resources.add(node);
     const drawable = node as THREE.Mesh;
     // Sprite geometry is a Three.js singleton.
     if (drawable.geometry && !(node instanceof THREE.Sprite)) resources.add(drawable.geometry);

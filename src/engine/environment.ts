@@ -5,7 +5,8 @@ import {
   createSkyDomeMaterial,
 } from './shaders';
 import { createSoftGlowSprite, createWaterNormalMap } from './textures';
-import { createPhotoSpecimen } from './specimenPlanes';
+import { createShoals } from './shoals';
+import { buildBathymetry, chimneys } from './bathymetry';
 import { createFishingBoat, createRealisticSeabirds, RealisticVessel } from './vessel';
 import { createFloaters, Floater } from './floaters';
 import { sampleWaveHeight } from './waves';
@@ -50,6 +51,10 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
   oceanMaterial.uniforms.uShipPos.value.set(7.4, 0, -4.4);
   oceanMaterial.uniforms.uShipYaw.value = boatYaw;
   surfaceGroup.add(boat.group, boat.spray);
+  // Keep the same shader light layout on both sides of the waterline.
+  const deckLamp = boat.group.children.find(child => child instanceof THREE.PointLight);
+  const deckMount = deckLamp?.position.clone();
+  if (deckLamp) scene.add(deckLamp);
 
   const floaters = createFloaters();
   for (const f of floaters) {
@@ -100,7 +105,7 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
     new THREE.CylinderGeometry(0.048, 0.048, cableLength, 10),
     cableMat
   );
-  cable.position.set(0, -cableLength / 2 + 4, 0);
+  cable.position.set(-8, -cableLength / 2 + 4, 0);
   scene.add(cable);
 
   // Subtle glowing coral & cyan depth telemetry rings along the cable
@@ -110,10 +115,10 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
   for (let y = -20; y >= -405; y -= 38) {
     const ring = new THREE.Mesh(
       collarGeo,
-      Math.abs(y) % 76 === 0 ? coralCollarMat : cyanCollarMat
+      Math.abs(y) % 76 === 20 ? coralCollarMat : cyanCollarMat
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(0, y, 0);
+    ring.position.set(-8, y, 0);
     scene.add(ring);
   }
 
@@ -134,49 +139,14 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
   }
   scene.add(rayGroup);
 
-  // 3. Dark Silhouetted Mariana Trench Canyon Walls (deep in the fog, y = -270 to -425)
-  const canyonMat = new THREE.MeshStandardMaterial({
-    color: '#08101c',
-    roughness: 0.96,
-    metalness: 0.04,
-  });
-  const wallGeo = new THREE.PlaneGeometry(46, 175, 16, 40);
-  const wPos = wallGeo.attributes.position;
-  for (let i = 0; i < wPos.count; i++) {
-    const x = wPos.getX(i);
-    const y = wPos.getY(i);
-    const crag = Math.sin(x * 0.45 + y * 0.14) * 2.6 + Math.cos(y * 0.35 - x * 0.2) * 1.4;
-    wPos.setZ(i, crag);
-  }
-  wallGeo.computeVertexNormals();
-
-  const leftWall = new THREE.Mesh(wallGeo, canyonMat);
-  leftWall.position.set(-21, -345, -10);
-  leftWall.rotation.y = Math.PI * 0.44;
-
-  const rightWall = new THREE.Mesh(wallGeo, canyonMat);
-  rightWall.position.set(21, -345, -10);
-  rightWall.rotation.y = -Math.PI * 0.44;
-  scene.add(leftWall, rightWall);
-
-  // 4. Challenger Deep Real NOAA Hydrothermal Black Smoker Vent Backdrop + Live Smoke Plumes
-  const ventPhoto = createPhotoSpecimen(
-    `${import.meta.env.BASE_URL}images/hydrothermal-vent.jpg`,
-    7.0,
-    true,
-    '#ff6b4a'
-  );
-  ventPhoto.group.position.set(6.4, -415.0, -7.2);
-  scene.add(ventPhoto.group);
-
-  const plumeCount = 260;
+  const shoals = createShoals();
+  scene.add(shoals.group);
+  const terrain = buildBathymetry();
+  scene.add(terrain);
+  const plumeCount = 820;
   const plumePos = new Float32Array(plumeCount * 3);
   const plumeData = new Float32Array(plumeCount * 3);
-  const ventOrigins: [number, number][] = [
-    [5.8, -5.8],
-    [6.9, -6.2],
-    [4.9, -5.4],
-  ];
+  const ventOrigins = chimneys;
   for (let i = 0; i < plumeCount; i++) {
     const oIdx = i % ventOrigins.length;
     const [vx, vz] = ventOrigins[oIdx];
@@ -195,12 +165,12 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
     plumeGeo,
     new THREE.PointsMaterial({
       map: createSoftGlowSprite(),
-      color: '#ff7a45',
+      color: '#53768a',
       size: 1.45,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.13,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     })
   );
   scene.add(ventPlumes);
@@ -232,6 +202,7 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
         oceanMaterial.uniforms.uTime.value = time;
         oceanMaterial.uniforms.uCamPos.value.copy(camPos);
         boat.update(time, dt);
+        if (deckLamp && deckMount) boat.group.localToWorld(deckLamp.position.copy(deckMount));
         for (const f of floaters) {
           f.update(time, dt);
         }
@@ -249,26 +220,26 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
       rayGroup.visible = rayVis > 0.01;
       cable.visible = depthMeters > -6;
 
-      // Update hydrothermal vent photo & plumes when near Challenger Deep
+      // Update hydrothermal vent plumes when near Challenger Deep
       const nearBottom = depthMeters > 7200;
-      ventPhoto.group.visible = nearBottom;
+      shoals.update(time,camPos);
+      terrain.visible = depthMeters > 8;
       ventPlumes.visible = nearBottom;
       if (nearBottom) {
-        const bottomAlpha = Math.min(1, Math.max(0, (depthMeters - 7200) / 1400));
-        ventPhoto.animate(time, dt, false, 0, bottomAlpha * 0.96);
+        ventPlumes.frustumCulled = false;
 
         const pAttr = ventPlumes.geometry.attributes.position as THREE.BufferAttribute;
         const arr = pAttr.array as Float32Array;
         for (let i = 0; i < plumeCount; i++) {
           const oIdx = plumeData[i * 3] | 0;
-          let life = plumeData[i * 3 + 1] + 0.006 * plumeData[i * 3 + 2] * 3.0;
+          let life = plumeData[i * 3 + 1] + dt * plumeData[i * 3 + 2] * .34;
           if (life > 1) life -= 1;
           plumeData[i * 3 + 1] = life;
 
           const [vx, vz] = ventOrigins[oIdx];
-          const spread = 0.35 + life * 2.3;
-          arr[i * 3] = vx + Math.sin(time * 1.5 + i) * spread * 0.5;
-          arr[i * 3 + 1] = -421 + life * 14.0;
+          const spread = .18 + life * 3.1;
+          arr[i * 3] = vx + Math.sin(time * 1.5 + i) * spread * 0.5 + life * (1.6 + Math.sin(time + life*8));
+          arr[i * 3 + 1] = -423.6 + ventOrigins[oIdx][2] + life * 13.0;
           arr[i * 3 + 2] = vz + Math.cos(time * 1.3 + i) * spread * 0.5;
         }
         pAttr.needsUpdate = true;

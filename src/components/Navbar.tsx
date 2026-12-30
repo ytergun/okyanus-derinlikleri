@@ -27,8 +27,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const handleCustomDepthSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = depthInput.trim().replace(',', '.');
-    if (!cleaned || Number.isNaN(Number(cleaned))) {
+    const input = depthInput.trim();
+    const grouped = /^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(input);
+    const cleaned = (grouped ? input.replace(/\./g, '') : input).replace(',', '.');
+    if (!/^-?\d+(?:\.\d+)?$/.test(cleaned) || !Number.isFinite(Number(cleaned))) {
       setDepthError({
         message: 'Geçersiz değer: Lütfen 0 ile 10.935 arasında sayısal bir metre değeri girin.',
       });
@@ -152,6 +154,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div
           className="glass-panel"
           style={{
+            maxHeight: 'calc(100dvh - 84px)',
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
             borderTop: 'none',
             borderRadius: '0 0 22px 22px',
             padding: '18px 22px 22px',
@@ -272,6 +277,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }}
                 placeholder="Örn: 140, 3800 veya 10935"
                 aria-label="Hedef derinlik (metre)"
+                aria-invalid={Boolean(depthError)}
+                aria-describedby={depthError ? "custom-depth-error" : undefined}
                 style={{
                   flex: '1 1 180px',
                   padding: '8px 12px',
@@ -310,7 +317,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
                   <AlertCircle size={15} color="#FF6B4A" />
-                  <span>{depthError.message}</span>
+                  <span id="custom-depth-error">{depthError.message}</span>
                 </span>
                 {depthError.recoveryLabel && depthError.recoveryDepth !== undefined && (
                   <button

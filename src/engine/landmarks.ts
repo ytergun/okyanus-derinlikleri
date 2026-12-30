@@ -1,6 +1,37 @@
 import * as THREE from 'three';
 import { createRusticleTexture, createSeabedTexture } from './textures';
 
+// Soft axial falloff and a grazing-angle fade remove the hard shell of the lamp.
+function searchBeam() {
+  return new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying float light;
+      void main() {
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        float profile=abs(dot(normalize(normalMatrix*normal),normalize(p.xyz)));
+        light=pow(profile,1.6)*smoothstep(0.,.84,uv.y);
+        gl_Position=projectionMatrix*p;
+      }
+    `,
+    fragmentShader: `
+      varying float light;
+      void main(){gl_FragColor=vec4(.39,.82,1.,light*.13);}
+    `
+  });
+}
+
+function erode(geometry: THREE.BufferGeometry) {
+  const p=geometry.attributes.position;
+  for(let i=0;i<p.count;i++) {
+    const x=p.getX(i),z=p.getZ(i);
+    p.setY(i,p.getY(i)+.14*Math.sin(x*3+z)*Math.cos(z*5)-.025*(x*x+z*z));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export interface AnimatedLandmark {
   group: THREE.Group;
   animate: (time: number, dt: number) => void;
@@ -16,6 +47,7 @@ function createTitanicWreck(): AnimatedLandmark {
   const hullMat = new THREE.MeshStandardMaterial({
     map: rustMap,
     bumpMap: rustBump,
+    roughnessMap: rustBump,
     bumpScale: 0.14,
     roughness: 0.88,
     metalness: 0.28,
@@ -24,6 +56,7 @@ function createTitanicWreck(): AnimatedLandmark {
   const darkIronMat = new THREE.MeshStandardMaterial({
     color: '#2b1e1a',
     bumpMap: rustBump,
+    roughnessMap: rustBump,
     bumpScale: 0.1,
     roughness: 0.9,
     metalness: 0.35,
@@ -39,19 +72,20 @@ function createTitanicWreck(): AnimatedLandmark {
 
   // 1. Abyssal silt mound beneath the bow
   const { map: siltMap, bumpMap: siltBump } = createSeabedTexture();
-  const siltGeo = new THREE.SphereGeometry(6.4, 24, 14);
-  siltGeo.scale(1.6, 0.24, 0.95);
+  const siltGeo = new THREE.SphereGeometry(5.5, 90, 52);
+  siltGeo.scale(1.3, 0.18, 0.9);
+  erode(siltGeo);
   const siltMesh = new THREE.Mesh(
     siltGeo,
     new THREE.MeshStandardMaterial({
       map: siltMap,
       bumpMap: siltBump,
       bumpScale: 0.45,
-      color: '#1b2738',
+      color: '#809399',
       roughness: 0.95,
     })
   );
-  siltMesh.position.set(0, -1.25, 0);
+  siltMesh.position.set(0, -1.58, 0);
   group.add(siltMesh);
 
   // 2. Sculpted Lofted Titanic Bow Section (aft break at x = -3.8 -> sharp stem prow at x = +4.6)
@@ -227,18 +261,26 @@ function createTitanicWreck(): AnimatedLandmark {
     shipBody.add(rib);
   }
 
-  // Hanging Rusticle Fringes along Bow Stem & Hull Sides
-  for (let i = 0; i < 16; i++) {
-    const t = i / 15;
-    const rx = THREE.MathUtils.lerp(0.2, 4.45, t);
-    const ry = THREE.MathUtils.lerp(0.95, 1.75, t);
-    const rz = THREE.MathUtils.lerp(1.05, 0.05, t) * (i % 2 === 0 ? 1 : -1);
-    const rusticle = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.42 + (i % 3) * 0.18, 5), rusticleMat);
-    rusticle.position.set(rx, ry - 0.15, rz);
-    rusticle.rotation.x = Math.PI;
-    shipBody.add(rusticle);
+  // Irregular mineral fringes under the deck follow the actual hull stations.
+  const fringes = new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,7,4), rusticleMat, 240);
+  const dummy = new THREE.Object3D();
+  for (let i=0;i<fringes.count;i++) {
+    const k = i % (stations.length-1);
+    const a = stations[k], b = stations[k+1];
+    const f = (i*.61803399)%1;
+    const side = i%12 < 6 ? 1 : -1;
+    const length = .064+.66*((i*.4142)%1)**3;
+    const w = .009 + .044*f;
+    dummy.position.set(THREE.MathUtils.lerp(a.x,b.x,f),
+      THREE.MathUtils.lerp(a.deckY,b.deckY,f)-length*.48,
+      side*THREE.MathUtils.lerp(a.halfBeam,b.halfBeam,f));
+    dummy.rotation.set(Math.PI+.11*Math.cos(i),0,.12*Math.sin(i*2));
+    dummy.scale.set(w,length,w);
+    dummy.updateMatrix();
+    fringes.setMatrixAt(i,dummy.matrix);
+    fringes.setColorAt(i,new THREE.Color().setScalar(.35+.58*((i*.7548)%1)));
   }
-
+  shipBody.add(fringes);
   group.add(shipBody);
 
   // 3. Hovering Autonomous Explorer ROV shining searchlights onto Titanic's prow!
@@ -249,12 +291,27 @@ function createTitanicWreck(): AnimatedLandmark {
   );
   rovPivot.position.set(5.8, 2.45, 2.2);
   rovPivot.add(rovBody);
+  const steel = new THREE.MeshStandardMaterial({color: '#374658',metalness:.76,roughness:.28});
+  const lens = new THREE.MeshStandardMaterial({color:'#cceeff',emissive:'#79dfff',emissiveIntensity:3.5});
+  for (const side of [-1,1]) {
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(.24,.028,6,28),steel);
+    guard.position.set(.1,0,side*.34);
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(.10,.12,.36,16),steel);
+    pod.rotation.z=Math.PI/2;
+    pod.position.set(-.22,-.1,side*.29);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.084,12,8),lens);
+    lamp.position.set(-.4,-.1,side*.29);
+    const skid = new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,.97,8),steel);
+    skid.rotation.z=Math.PI/2;
+    skid.position.set(0,-.26,side*.26);
+    rovPivot.add(guard,pod,lamp,skid);
+  }
 
   const spotTarget = new THREE.Object3D();
   spotTarget.position.set(2.4, 1.2, 0.2);
   group.add(spotTarget);
 
-  const spot = new THREE.SpotLight('#b8f4ff', 110, 32, Math.PI / 3.4, 0.55, 1.15);
+  const spot = new THREE.SpotLight('#b8f4ff', 185, 32, Math.PI / 3.4, 0.55, 1.15);
   spot.position.set(5.8, 2.45, 2.2);
   spot.target = spotTarget;
   group.add(spot);
@@ -267,14 +324,7 @@ function createTitanicWreck(): AnimatedLandmark {
   // Subtle volumetric light cone from hovering ROV
   const coneGeo = new THREE.ConeGeometry(2.3, 5.4, 16, 1, true);
   coneGeo.translate(0, -2.7, 0);
-  const coneMat = new THREE.MeshBasicMaterial({
-    color: '#88eeff',
-    transparent: true,
-    opacity: 0.14,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-  });
+  const coneMat = searchBeam();
   const cone = new THREE.Mesh(coneGeo, coneMat);
   cone.position.copy(rovPivot.position);
   cone.lookAt(spotTarget.position);
@@ -287,6 +337,8 @@ function createTitanicWreck(): AnimatedLandmark {
       rovPivot.position.y = 2.45 + Math.sin(t * 1.4) * 0.16;
       rovPivot.position.x = 5.8 + Math.cos(t * 0.8) * 0.2;
       cone.position.copy(rovPivot.position);
+      cone.lookAt(spotTarget.position);
+      cone.rotateX(-Math.PI / 2);
       spot.position.copy(rovPivot.position);
     },
   };
@@ -301,6 +353,7 @@ function createSammyBWreck(): AnimatedLandmark {
   const navalRustMat = new THREE.MeshStandardMaterial({
     map: rustMap,
     bumpMap: rustBump,
+    roughnessMap: rustBump,
     bumpScale: 0.12,
     color: '#6b727a',
     roughness: 0.85,
@@ -308,20 +361,44 @@ function createSammyBWreck(): AnimatedLandmark {
   });
 
   const ledge = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(3.6, 1),
-    new THREE.MeshStandardMaterial({ color: '#141e2c', roughness: 0.95 })
+    erode(new THREE.IcosahedronGeometry(3.6, 7)),
+    new THREE.MeshStandardMaterial({ ...createSeabedTexture(), color: '#637784', roughness: 0.95 })
   );
   ledge.scale.set(1.6, 0.35, 1.1);
-  ledge.position.y = -1.1;
+  ledge.position.y = -1.68;
   group.add(ledge);
 
   const ship = new THREE.Group();
   ship.rotation.set(0.12, -0.35, 0.08);
 
-  const hull = new THREE.Mesh(new THREE.ConeGeometry(0.95, 5.8, 10), navalRustMat);
-  hull.rotation.z = -Math.PI / 2;
-  hull.scale.set(0.85, 1, 0.58);
-  ship.add(hull);
+  const outline = new THREE.Shape();
+  outline.moveTo(-2.9,-.49);
+  outline.bezierCurveTo(-.8,-.58,1.95,-.48,2.95,0);
+  outline.bezierCurveTo(1.95,.48,-.8,.58,-2.9,.49);
+  outline.closePath();
+  const plating = new THREE.ExtrudeGeometry(outline,{depth:1.12,steps:7,bevelThickness:.025,bevelSize:.035,bevelSegments:3});
+  plating.rotateX(-Math.PI/2);
+  const vertices=plating.attributes.position;
+  for(let i=0;i<vertices.count;i++) {
+    const x=vertices.getX(i), y=vertices.getY(i), z=vertices.getZ(i);
+    const tear=Math.max(0,-x-2.3)*Math.sin(y*27+z*4);
+    vertices.setXYZ(i,x+.23*tear,y-.81+.018*x*x+.06*tear,z*(.53+.45*y));
+  }
+  plating.computeVertexNormals();
+  ship.add(new THREE.Mesh(plating,navalRustMat));
+  const porthole = new THREE.MeshStandardMaterial({color:'#060a0b'});
+  for(const side of [-1,1]) {
+    for(let k=0;k<9;k++) {
+      const slot=new THREE.Mesh(new THREE.CylinderGeometry(.064,.064,.056,12),porthole);
+      slot.rotation.x=Math.PI/2;
+      slot.position.set(-1.84+k*.18,.708,side*.38);
+      ship.add(slot);
+    }
+    const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(
+      Array.from({length:12},(_,k)=>new THREE.Vector3(k*.48-2.58,.49+.09*Math.cos(k),side*(.46-.013*k**1.47)))
+    ),36,.017,5,false),navalRustMat);
+    ship.add(rail);
+  }
 
   const deckhouse = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.72, 0.75), navalRustMat);
   deckhouse.position.set(-1.1, 0.58, 0);
@@ -338,7 +415,8 @@ function createSammyBWreck(): AnimatedLandmark {
   group.add(ship);
 
   const light = new THREE.PointLight('#7cd4ff', 14, 16, 1.4);
-  light.position.set(1.5, 3.2, 2.5);
+  light.position.set(.5, 2.5, 3.5);
+  light.intensity = 42;
   group.add(light);
 
   return {
@@ -396,6 +474,54 @@ function createDeepSubmersible(): AnimatedLandmark {
   );
   dome.position.set(1.88, -0.05, 0);
   group.add(dome);
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: '#052336', clearcoat: 1, roughness: .1, metalness: .28,
+  });
+  for(const side of [-1,1]){
+    const runner = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1.55,-.7,side*.5), new THREE.Vector3(-1.38,-1.08,side*.62),
+      new THREE.Vector3(1.23,-1.08,side*.62), new THREE.Vector3(1.66,-.59,side*.47)
+    ]),30,.054,8,false),titaniumMat);
+    group.add(runner);
+    for (const x of [-.59,.12,.83]){
+      const z=side*.973*Math.sqrt(1-(x/2.13)**2);
+      const frame = new THREE.Mesh(new THREE.TorusGeometry(.201,.041,9,28),titaniumMat);
+      frame.position.set(x,.08,z);
+      frame.rotation.y=side*x*.25;
+      const pane=new THREE.Mesh(new THREE.SphereGeometry(.184,20,12),glass);
+      pane.scale.z=.44;
+      pane.position.copy(frame.position);
+      pane.rotation.copy(frame.rotation);
+      group.add(frame,pane);
+    }
+    const ballast=new THREE.Mesh(new THREE.CapsuleGeometry(.112,1.94,6,14),coralMat);
+    ballast.rotation.z=Math.PI/2;
+    ballast.position.set(-.15,-.52,side*.82);
+    group.add(ballast);
+    const motor=new THREE.Mesh(new THREE.TorusGeometry(.235,.068,8,28),titaniumMat);
+    motor.position.set(-1.41,.18,side*.77);
+    const rotor = new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.058,24),glass);
+    rotor.rotation.x=Math.PI/2;
+    rotor.position.copy(motor.position);
+    group.add(motor,rotor);
+    for(let k=0;k<3;k++){
+      const strut=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.44,8),titaniumMat);
+      strut.position.copy(motor.position);
+      strut.position.z+=side*.04;
+      strut.rotation.z=k*Math.PI/3;
+      group.add(strut);
+    }
+  }
+  const hatch = new THREE.Mesh(new THREE.TorusGeometry(.37,.055,8,30),titaniumMat);
+  hatch.rotation.x=Math.PI/2;
+  hatch.position.set(.35,1.42,0);
+  group.add(hatch);
+  for(const x of [-1.1,1.35]){
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(.99*Math.sqrt(1-(x/2.13)**2),.027,6,48),titaniumMat);
+    seam.rotation.y=Math.PI/2;
+    seam.position.x=x;
+    group.add(seam);
+  }
 
   // Dual robotic manipulator arms
   for (const side of [-0.52, 0.52]) {
@@ -417,14 +543,7 @@ function createDeepSubmersible(): AnimatedLandmark {
   // Dual forward searchlight beams
   const beamGeo = new THREE.ConeGeometry(1.45, 5.6, 16, 1, true);
   beamGeo.translate(0, -2.8, 0);
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: '#88f0ff',
-    transparent: true,
-    opacity: 0.12,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-  });
+  const beamMat = searchBeam();
   for (const side of [-0.45, 0.45]) {
     const beam = new THREE.Mesh(beamGeo, beamMat);
     beam.position.set(2.05, 0.25, side);

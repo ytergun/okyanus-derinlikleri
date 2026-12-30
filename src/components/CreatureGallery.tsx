@@ -31,7 +31,7 @@ export const CreatureGallery: React.FC = () => {
       const height = container.clientHeight || window.innerHeight;
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, width < 700 ? 1.4 : 2));
       renderer.setSize(width, height);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.2;
@@ -50,8 +50,8 @@ export const CreatureGallery: React.FC = () => {
       scene.environment = envTarget.texture;
       scene.environmentIntensity = 0.72;
 
-      const cols = 6;
-      const rows = 3;
+      let cols = width < 700 ? 2 : width < 1050 ? 4 : 6;
+      let rows = Math.ceil(CREATURES.length / cols);
       const cellW = 3.1;
       const cellH = 2.55;
 
@@ -155,6 +155,14 @@ export const CreatureGallery: React.FC = () => {
         const w = container.clientWidth;
         const h = container.clientHeight;
         if (!w || !h) return;
+        cols = w < 700 ? 2 : w < 1050 ? 4 : 6;
+        rows = Math.ceil(cells.length / cols);
+        cells.forEach((cell, idx) => {
+          const cx = (idx % cols - (cols - 1) / 2) * cellW;
+          const cy = ((rows - 1) / 2 - Math.floor(idx / cols)) * cellH + .14;
+          cell.holder.position.set(cx, cy, 0);
+          cell.center.set(cx, cy - 1.04, 0);
+        });
         const asp = w / Math.max(1, h);
         const minW = cols * cellW + 1.0;
         const minH = rows * cellH + 1.35;
@@ -202,15 +210,15 @@ export const CreatureGallery: React.FC = () => {
   }, []);
 
   return (
-    <div
+    <div className="audit-gallery"
       style={{
         position: 'relative',
         width: '100vw',
-        height: '100vh',
+        height: 'var(--gallery-height, 100vh)',
         background: '#061426',
         overflow: 'hidden',
         color: '#e8f4fc',
-        fontFamily: 'Inter, system-ui, sans-serif',
+        fontFamily: 'var(--font-body)',
       }}
     >
       <div
@@ -284,7 +292,8 @@ export const CreatureGallery: React.FC = () => {
             transform: 'translate(-50%, -50%)',
             textAlign: 'center',
             pointerEvents: 'none',
-            whiteSpace: 'nowrap',
+            width: 'var(--label-width, auto)',
+            whiteSpace: 'normal',
             textShadow: '0 2px 6px rgba(0,0,0,0.9)',
           }}
         >

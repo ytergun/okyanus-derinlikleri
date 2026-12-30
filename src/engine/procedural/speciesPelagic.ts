@@ -11,11 +11,36 @@ export interface ProceduralCreature {
   update: (time: number, dt: number) => void;
 }
 
+// Local iris coordinates follow both sides of the head through the swim deformation.
+function irisTexture() {
+  const side = 128;
+  const pixels = new Uint8Array(side*side*4);
+  for (let y=0;y<side;y++) for(let x=0;x<side;x++){
+    const phi = x/side*Math.PI*2, theta=y/side*Math.PI;
+    const dx = Math.cos(phi)*Math.sin(theta), dy = Math.cos(theta);
+    const radius = Math.hypot(dx,dy);
+    const angle = Math.atan2(dy,dx);
+    const grain = .63+.14*Math.sin(angle*57+radius*4)+.14*Math.cos(angle*113-radius*7);
+    const ring = THREE.MathUtils.smoothstep(radius,.33,.4)*(1-THREE.MathUtils.smoothstep(radius,.68,.81));
+    const fleck = Math.exp(-420*((dx-.21)**2+(dy-.23)**2));
+    const i = (y*side+x)*4;
+    for (let c=0;c<3;c++) pixels[i+c] = Math.min(255,5+grain*ring*[142,111,58][c]+fleck*250);
+    pixels[i+3]=255;
+  }
+  const texture = new THREE.DataTexture(pixels,side,side);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+let iris: THREE.DataTexture | undefined;
 export function glossyEyeMat(uniforms: SwimUniforms, color = 0x070a10): THREE.MeshPhysicalMaterial {
   return makeSwimMaterial(
     {
-      color,
-      roughness: 0.06,
+        color: new THREE.Color(color).lerp(new THREE.Color(0xffffff),.78),
+        map: iris ??= irisTexture(),
+        roughness: 0.06,
       metalness: 0.05,
       clearcoat: 1.0,
       clearcoatRoughness: 0.04,
@@ -663,6 +688,10 @@ export function buildTunaSchool(): ProceduralCreature {
       for (let i = 0; i < members.length; i++) {
         const m = members[i];
         swims[i].uTime.value = t * m.speed;
+        const turn = Math.sin(t*.76 + m.basePos.x*.75);
+        m.holder.rotation.y = turn*.24 + Math.cos(m.phase+t)*.06;
+        m.holder.position.z = m.basePos.z + turn*0.33;
+        m.holder.position.x = m.basePos.x + Math.sin(t*.83+m.phase)*.14;
         m.holder.position.y = m.basePos.y + Math.sin(t * 1.6 + m.phase) * 0.05;
       }
     },
@@ -1101,6 +1130,10 @@ export function buildLanternfishSchool(): ProceduralCreature {
       for (let i = 0; i < members.length; i++) {
         const m = members[i];
         swims[i].uTime.value = t * m.speed;
+        const turn = Math.sin(t*.76 + m.base.x*.75);
+        m.holder.rotation.y = turn*.24 + Math.cos(m.phase+t)*.06;
+        m.holder.position.z = m.base.z + turn*0.21;
+        m.holder.position.x = m.base.x + Math.sin(t*.83+m.phase)*.14;
         m.holder.position.y = m.base.y + Math.sin(t * 1.8 + m.phase) * 0.04;
       }
     },

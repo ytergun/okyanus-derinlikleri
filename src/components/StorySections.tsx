@@ -28,6 +28,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
 }) => {
   const heroProgress = Math.min(1, scrollProgress / 0.12);
   const heroScale = 1 - heroProgress * 0.42;
+  const cardTop = (t: number) => 'calc(' + t * TOTAL_SCROLL_HEIGHT + 'px - ' + 100*t + 'vh + var(--story-inset, 92px))';
   const heroOpacity = Math.max(0, 1 - heroProgress * 1.35);
 
   const underwaterZones = OCEAN_ZONES.filter((z) => z.id !== 'surface');
@@ -101,16 +102,15 @@ export const StorySections: React.FC<StorySectionsProps> = ({
             textShadow: '0 2px 18px rgba(2, 10, 22, 0.9)',
           }}
         >
-          Altın saat güneşinin parıltılı yüzeyinden 3B RMS Titanic batığına ve Mariana Çukuru’na
-          (10.935 m) dalın. 5 okyanus kuşağındaki canlıları inceleyerek kendi{' '}
-          <strong style={{ color: '#FFB27A' }}>Dalış Keşif Raporunuzu</strong> tamamlayın.
+          Beş okyanus kuşağına dalın ve en az üç canlı, batık veya aracı inceleyin.{' '}
+          <strong style={{ color: '#FFB27A' }}>Dalış Keşif Raporu</strong> derinliğinizi ve bulgularınızı kaydeder.
         </p>
 
         <button
           type="button"
           data-ui-interactive="true"
           onClick={onStartDive}
-          className="coral-pill-btn animate-scroll-cue"
+          className="coral-pill-btn"
           style={{
             pointerEvents: heroOpacity > 0.1 ? 'auto' : 'none',
             marginTop: 26,
@@ -119,20 +119,20 @@ export const StorySections: React.FC<StorySectionsProps> = ({
             backdropFilter: 'blur(12px)',
           }}
         >
-          <span>DALIŞA BAŞLA (KAYDIRIN)</span>
-          <ArrowDown size={14} />
+          <span>DALIŞA BAŞLA</span>
+          <ArrowDown size={14} className="animate-scroll-cue" />
         </button>
       </section>
 
       {/* 2. Five Pelagic Ocean Zones */}
       {underwaterZones.map((zone, idx) => {
-        const topPx = zone.scrollAnchor * (TOTAL_SCROLL_HEIGHT - 920) + 96;
+        const topPx = cardTop(zone.scrollAnchor);
         const alignRight = idx % 2 === 1;
         const zoneCreatures = CREATURES.filter((c) => c.zoneId === zone.id);
 
         return (
           <section
-            key={zone.id}
+            key={zone.id} className="story-section-card zone-story"
             style={{
               position: 'absolute',
               top: topPx,
@@ -243,8 +243,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
                           gap: 9,
                         }}
                       >
-                        <img
-                          src={c.imageUrl}
+                        <img loading="lazy" decoding="async" src={c.imageUrl}
                           alt={c.name}
                           style={{
                             width: 32,
@@ -305,8 +304,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
                           gap: 9,
                         }}
                       >
-                        <img
-                          src={deepSub.imageUrl}
+                        <img loading="lazy" decoding="async" src={deepSub.imageUrl}
                           alt={deepSub.name}
                           style={{
                             width: 32,
@@ -347,7 +345,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
         className="story-section-card"
         style={{
           position: 'absolute',
-          top: depthToScroll(titanic.depthMeters) * (TOTAL_SCROLL_HEIGHT - 920) + 96,
+          top: cardTop(depthToScroll(titanic.depthMeters)),
           left: 88,
           right: 88,
           display: 'flex',
@@ -367,8 +365,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
           }}
         >
           <div style={{ position: 'relative', height: 155 }}>
-            <img
-              src={titanic.imageUrl}
+            <img loading="lazy" decoding="async" src={titanic.imageUrl}
               alt="RMS Titanic Batığı Pruva (NOAA)"
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
@@ -440,9 +437,9 @@ export const StorySections: React.FC<StorySectionsProps> = ({
 
       {/* 4. USS Samuel B. Roberts (DE-413) Card at 6.895 m */}
       <section
-        style={{
+        className="story-section-card" style={{
           position: 'absolute',
-          top: depthToScroll(sammyB.depthMeters) * (TOTAL_SCROLL_HEIGHT - 920) + 96,
+          top: cardTop(depthToScroll(sammyB.depthMeters)),
           left: 88,
           right: 88,
           display: 'flex',
@@ -462,8 +459,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
           }}
         >
           <div style={{ position: 'relative', height: 140 }}>
-            <img
-              src={sammyB.imageUrl}
+            <img loading="lazy" decoding="async" src={sammyB.imageUrl}
               alt="USS Samuel B. Roberts (DE-413) Batığı"
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
@@ -516,7 +512,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
       </section>
 
       {/* 5. Challenger Deep Seafloor Finale Footer */}
-      <footer
+      <footer className="dive-end"
         style={{
           position: 'absolute',
           bottom: 112,
@@ -540,8 +536,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
           }}
         >
           <div style={{ position: 'relative', height: 128 }}>
-            <img
-              src={`${import.meta.env.BASE_URL}images/hydrothermal-vent.jpg`}
+            <img loading="lazy" decoding="async" src={`${import.meta.env.BASE_URL}images/hydrothermal-vent.jpg`}
               alt="NOAA Hidrotermal Baca"
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
@@ -573,7 +568,7 @@ export const StorySections: React.FC<StorySectionsProps> = ({
               <span className="white">NOKTASINA ULAŞTINIZ</span>
             </h3>
             <p style={{ fontSize: 13.3, lineHeight: 1.58, color: '#CBD9EC', margin: '10px 0 16px' }}>
-              1.100 ATM hidrostatik basınç altında hidrotermal bacalar ve kemosentetik ekstremofil
+              1.095 ATM hidrostatik basınç altında hidrotermal bacalar ve kemosentetik ekstremofil
               yaşam güneş ışığı olmadan varlığını sürdürüyor.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>

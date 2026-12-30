@@ -4,6 +4,11 @@ export class OceanSoundEngine {
   private ambientFilter: BiquadFilterNode | null = null;
   private ambientGain: GainNode | null = null;
   private enabled = false;
+  private depth = -40;
+  private motor: GainNode | null = null;
+  private surf: GainNode | null = null;
+  private vents: GainNode | null = null;
+  private callTimer?: number;
   private lastBubbleTime = 0;
 
   public toggle(): boolean {
@@ -19,6 +24,8 @@ export class OceanSoundEngine {
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setTargetAtTime(this.enabled ? 0.35 : 0.0, now, 0.15);
     }
+    window.clearTimeout(this.callTimer);
+    if (this.enabled && this.ctx) this.callTimer = window.setTimeout(this.call, 1800);
     return this.enabled;
   }
 
@@ -58,12 +65,47 @@ export class OceanSoundEngine {
     this.ambientFilter.connect(this.ambientGain);
     this.ambientGain.connect(this.masterGain);
     noise.start();
+
+    // Band-limited spray and vent noise share the same procedural pressure field.
+    const layer = (frequency: number) => {
+      const filter = this.ctx!.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = frequency;
+      filter.Q.value = .7;
+      const gain = this.ctx!.createGain();
+      gain.gain.value = 0;
+      noise.connect(filter).connect(gain).connect(this.masterGain!);
+      return gain;
+    };
+    this.surf = layer(1800);
+    this.vents = layer(480);
+    const swell = this.ctx.createOscillator();
+    const breath = this.ctx.createGain();
+    swell.frequency.value = .14;
+    breath.gain.value = 55;
+    swell.connect(breath).connect(this.ambientFilter.frequency);
+    swell.start();
+    this.motor = this.ctx.createGain();
+    this.motor.gain.value = 0;
+    this.motor.connect(this.masterGain);
+    for (const frequency of [42, 43.6, 83.7]) {
+      const engine = this.ctx.createOscillator();
+      engine.frequency.value = frequency;
+      engine.type = 'triangle';
+      engine.connect(this.motor);
+      engine.start();
+    }
   }
 
   public update(depthMeters: number, scrollVelocity: number) {
+    this.depth = depthMeters;
     if (!this.enabled || !this.ctx || !this.ambientFilter || !this.masterGain) return;
 
     const now = this.ctx.currentTime;
+    const surface = Math.exp(-Math.max(0, depthMeters) / 8);
+    this.motor?.gain.setTargetAtTime(.028 * surface,now,.35);
+    this.surf?.gain.setTargetAtTime(.62 * surface,now,.37);
+    this.vents?.gain.setTargetAtTime(.58 * Math.max(0,(depthMeters-10200)/735),now,.45);
     // Muffle ambient ocean filter as we dive deeper
     const targetFreq = depthMeters <= 0 ? 680 : Math.max(95, 420 - Math.min(depthMeters, 4000) * 0.08);
     this.ambientFilter.frequency.setTargetAtTime(targetFreq, now, 0.2);
@@ -75,6 +117,39 @@ export class OceanSoundEngine {
       this.playBubblePop(now);
     }
   }
+
+  // Synthesized calls, not field recordings. Schedule independently of scroll events.
+  private call = () => {
+    if (!this.enabled || !this.ctx || !this.masterGain) return;
+    const ctx = this.ctx;
+    const sweep = (start: number, end: number, offset: number, duration: number, level: number) => {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      const at = ctx.currentTime + offset;
+      osc.frequency.setValueAtTime(start,at);
+      osc.frequency.exponentialRampToValueAtTime(end,at + duration);
+      env.gain.setValueAtTime(.00001,at);
+      env.gain.exponentialRampToValueAtTime(level,at+duration*.21);
+      env.gain.exponentialRampToValueAtTime(.00001,at+duration);
+      osc.connect(env).connect(this.masterGain!);
+      osc.start(at);
+      osc.stop(at+duration+.01);
+    };
+    const d = this.depth;
+    if (d < 0) {
+      sweep(1290, 670, 0, .64, .033);
+      sweep(1140, 740, .78, .48, .019);
+    } else if (d < 170) {
+      sweep(1880, 3500, 0, .31, .019);
+      sweep(3150, 1480, .24, .32, .014);
+    } else if (d < 1000) {
+      sweep(159, 69, 0, 3.4, .102);
+      sweep(318, 138, .04, 3.2, .026);
+    } else {
+      for(let i=0;i<3;i++) sweep(724, 719, i*.44, .47, .026/(1+i*3));
+    }
+    this.callTimer = window.setTimeout(this.call, 11000 + Math.random()*11000);
+  };
 
   private playBubblePop(now: number) {
     if (!this.ctx || !this.masterGain) return;
@@ -97,6 +172,7 @@ export class OceanSoundEngine {
   }
 
   public dispose() {
+    window.clearTimeout(this.callTimer);
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUp, Award, Volume2, VolumeX } from 'lucide-react';
+import { ArrowUp, Award, Eye, EyeOff, Volume2, VolumeX } from 'lucide-react';
 import { TelemetrySnapshot } from '../data/oceanData';
 import { HoveredItemState } from '../engine/OceanEngine';
 
@@ -7,6 +7,8 @@ interface TelemetryHUDProps {
   telemetry: TelemetrySnapshot;
   hoveredItem: HoveredItemState | null;
   soundEnabled: boolean;
+  hideCards: boolean;
+  onToggleCards: () => void;
   visitedZonesCount: number;
   discoveredCount: number;
   onOpenReport: () => void;
@@ -18,6 +20,8 @@ export const TelemetryHUD: React.FC<TelemetryHUDProps> = ({
   telemetry,
   hoveredItem,
   soundEnabled,
+  hideCards,
+  onToggleCards,
   visitedZonesCount,
   discoveredCount,
   onOpenReport,
@@ -27,7 +31,7 @@ export const TelemetryHUD: React.FC<TelemetryHUDProps> = ({
   const { depthMeters, pressureAtm, tempC, lightPct, zone } = telemetry;
 
   const depthDisplay =
-    depthMeters <= 0
+    Math.round(depthMeters) === 0 ? '0 m' : depthMeters < 0
       ? `YÜZEY (+${Math.abs(Math.round(depthMeters))} m)`
       : `-${Math.round(depthMeters).toLocaleString('tr-TR')} m`;
 
@@ -211,6 +215,16 @@ export const TelemetryHUD: React.FC<TelemetryHUDProps> = ({
             </button>
           )}
 
+          <button
+            type="button"
+            className="glass-panel view-toggle"
+            title={hideCards ? 'Bilgi kartlarını göster' : 'Bilgi kartlarını gizle'}
+            aria-label={hideCards ? 'Bilgi kartlarını göster' : 'Bilgi kartlarını gizle'}
+            aria-pressed={hideCards}
+            onClick={onToggleCards}
+          >
+            {hideCards ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
           <button
             type="button"
             onClick={onToggleSound}

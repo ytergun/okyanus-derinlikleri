@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   createFishingBoatHullTexture,
   createFishingNetTexture,
@@ -177,7 +178,7 @@ export function createFishingBoat(opts: {
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: '#12263a',
     emissive: '#ffbd68',
-    emissiveIntensity: 0.62,
+    emissiveIntensity: 0.18,
     roughness: 0.08,
     metalness: 0.18,
     clearcoat: 1.0,
@@ -253,7 +254,7 @@ export function createFishingBoat(opts: {
   cabinGroup.position.set(1.55, 1.1, 0);
 
   // Lower deckhouse
-  const lowerCabin = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.18, 2.32), whiteCabinMat);
+  const lowerCabin = new THREE.Mesh(new RoundedBoxGeometry(2.7, 1.18, 2.32, 3, .09), whiteCabinMat);
   lowerCabin.position.set(0, 0.59, 0);
   cabinGroup.add(lowerCabin);
 
@@ -284,7 +285,7 @@ export function createFishingBoat(opts: {
   }
 
   // Upper Pilot Bridge (slightly narrower, glowing warm amber windows!)
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.96, 1.98), whiteCabinMat);
+  const bridge = new THREE.Mesh(new RoundedBoxGeometry(2.05, .96, 1.98, 3, .1), whiteCabinMat);
   bridge.position.set(0.25, 1.66, 0);
   cabinGroup.add(bridge);
 
@@ -296,6 +297,19 @@ export function createFishingBoat(opts: {
     const sideWindow = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.42, 0.08), glassMat);
     sideWindow.position.set(0.22, 1.74, side * 0.98);
     cabinGroup.add(sideWindow);
+    for (let i=-2;i<=2;i++) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(.045,.5,.05),navyTrimMat);
+      mullion.position.set(.22+i*.36,1.74,side*1.031);
+      cabinGroup.add(mullion);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(.04,.5,.045),navyTrimMat);
+      frame.position.set(1.33,1.74,i*.426);
+      if(side===1) cabinGroup.add(frame);
+    }
+    const grabRail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1.12,.95,side*1.15),new THREE.Vector3(-1,.98,side*1.28),
+      new THREE.Vector3(1.12,.98,side*1.28),new THREE.Vector3(1.2,.95,side*1.15)
+    ]),20,.022,6,false),steelMat);
+    cabinGroup.add(grabRail);
 
     // Port (Red) & Starboard (Green) navigation lights
     const navColor = side === 1 ? '#29f06e' : '#ff3344';

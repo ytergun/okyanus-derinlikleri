@@ -88,6 +88,7 @@ export const CatalogModal: React.FC<CatalogModalProps> = ({
         </div>
 
         <div
+          className="catalog-tools"
           style={{
             padding: '12px 26px',
             display: 'flex',
@@ -96,7 +97,15 @@ export const CatalogModal: React.FC<CatalogModalProps> = ({
             borderBottom: '1px solid rgba(154,176,204,0.1)',
           }}
         >
-          <button
+          <select className="catalog-select" aria-label="Katalog filtresi" value={filterTab}
+            onChange={event => setFilterTab(event.target.value as FilterTab)}>
+            <option value="all">Tümü ({CREATURES.length + LANDMARKS.length})</option>
+            <option value="landmarks">Batıklar ve araçlar</option>
+            {OCEAN_ZONES.filter(z => z.id !== 'surface').map(z => (
+              <option key={z.id} value={z.id}>{z.name}</option>
+            ))}
+          </select>
+                    <button
             type="button"
             onClick={() => setFilterTab('all')}
             className="coral-pill-btn"
@@ -169,7 +178,7 @@ export const CatalogModal: React.FC<CatalogModalProps> = ({
             padding: '20px 26px 26px',
             overflowY: 'auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))',
             gridAutoRows: 'max-content',
             alignContent: 'start',
             gap: 14,
@@ -229,8 +238,7 @@ export const CatalogModal: React.FC<CatalogModalProps> = ({
                   <div>
                     {/* Real Documentary Photo Banner */}
                     <div style={{ position: 'relative', height: 148, overflow: 'hidden' }}>
-                      <img
-                        src={item.imageUrl}
+                      <img loading="lazy" decoding="async" src={item.imageUrl}
                         alt={item.name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />

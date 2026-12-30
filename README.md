@@ -19,13 +19,11 @@
 
 ## Ana İşlevi Deneme Adımları (2 Senaryo + Hata Yönetimi)
 
-1. **Yüzey Etkileşimi (`0 m`):** Açık suya tıklayarak dalgacık/su sıçraması oluşturun; 3B balıkçı teknesine veya şamandıralara tıklayarak dalga üzerinde sallanmasını izleyin.
-2. **Senaryo 1 — Sığ Su ve Güneş Işığı Kuşağı (`140 m`):** `DALIŞA BAŞLA` butonuna basın veya `MENÜ → ÖZEL DERİNLİĞE DAL` alanına `140` yazıp `DERİNLİĞE GİT` deyin. Basıncın `15 ATM`, ışığın `%4–5` seviyesine düştüğünü, 3B Büyük Beyaz Köpekbalığı'nı ve güneş hüzmelerini gözlemleyin; canlıya tıklayıp `3B MODEL` ve `BELGESEL FOTOĞRAFI` sekmelerini inceleyin.
-3. **Senaryo 2 — Gece Yarısı Kuşağı ve RMS Titanic Batığı (`3.800 m`):** Sol cetveldeki `⚓ -3800` düğmesine veya `MENÜ → ÖZEL DERİNLİĞE DAL` alanına `3800` yazıp dalın. Mutlak karanlıkta (`%0 Işık`, `381 ATM`) fareyi gezdirerek dalış fenerini kullanın, 3B RMS Titanic pruva enkazını ve ROV projektörlerini inceleyip kartını açın.
-4. **Hata Yönetimi Testi:**
-   - `MENÜ → ÖZEL DERİNLİĞE DAL` alanına `15000` (Challenger Deep'ten derin) veya metin (`abc`) girin → anlaşılır hata mesajı ve tek tıkla **`10.935 m'ye Dal`** kurtarma düğmesi görünür.
-   - `CANLILAR` kataloğundaki arama kutusuna olmayan bir kelime (örn. `aslan`) yazın → boş sonuç geri bildirimi ve **`ARAMAYI VE FİLTREYİ TEMİZLE`** kurtarma düğmesi çıkar.
-5. **Görevi Tamamlama:** Alt çubuktaki **`RAPOR`** düğmesine tıklayarak ulaştığınız maksimum derinliği, ziyaret edilen kuşakları ve keşfettiğiniz tür/batık özetini görüntüleyin.
+1. **Başlangıç** — `DALIŞA BAŞLA` ile Güneş Işığı Kuşağı’na, yaklaşık 70 metreye inin. Raporunuzu tamamlamak için beş kuşağı ziyaret edin ve en az üç farklı canlı, batık veya araç inceleyin.
+2. **140 m** — `MENÜ → ÖZEL DERİNLİĞE DAL` alanına `140` yazıp `DERİNLİĞE GİT` düğmesine basın. Göstergelerde 15 ATM ve yaklaşık %4 ışık görünür. `CANLILAR` bölümünden Büyük Beyaz Köpekbalığı’nı açın. 3B modeli döndürün ve belgesel fotoğrafıyla karşılaştırın.
+3. **3.800 m** — Aynı alana `3800` veya Türkçe binlik ayıracıyla `3.800` yazın. Basınç 381 ATM’ye çıkar, ışık %0’a düşer. RMS Titanic kartından batığı inceleyin.
+4. **Hata durumları** — `15000` girildiğinde sınır uyarısındaki `10.935 m’ye Dal` düğmesiyle devam edin. `abc` girerseniz alan sayısal bir değer ister. Katalogda `aslan` aratıp `ARAMAYI VE FİLTREYİ TEMİZLE` ile tüm kayıtlara geri dönün.
+5. **Sonuç** — `RAPOR` listesinden eksik kuşaklara gidin ve üç farklı keşfi tamamlayın. `GÖREV TAMAMLANDI` mesajı, en derin dalışınız ve keşifleriniz raporda görünür. Tarayıcı yerel depolamaya izin verdiğinde kayıt sayfa yenilendikten sonra da korunur.
 
 ---
 
@@ -44,9 +42,11 @@
 ## Kurulum ve Çevrim İçi Yayımlama
 
 ```bash
-npm install
+npm ci
 npm run dev      # Yerel geliştirme (http://127.0.0.1:5173)
 npm run build    # Üretim derlemesi (dist/)
+npm test         # Birim testleri
+npm run test:e2e  # Tarayıcı testleri (Windows: Edge, diğer: Playwright Chromium)
 ```
 
 - **GitHub Pages:** Repoyu GitHub'a yükleyip *Settings → Pages → Source: GitHub Actions* seçildiğinde `.github/workflows/deploy-pages.yml` otomatik olarak yayımlar (`vite.config.ts` içinde `base: './'` yapılandırılmıştır).

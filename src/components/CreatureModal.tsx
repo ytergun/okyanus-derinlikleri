@@ -79,7 +79,7 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
           }}
         >
           {/* Mode Switcher for Living Creatures */}
-          <div
+          <div className="model-switch"
             style={{
               display: 'flex',
               gap: 8,
@@ -146,7 +146,7 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
                 }}
               >
                 <span style={{ color: '#FF6B4A' }}>THREE.JS PBR • 360° SÜRÜKLE</span>
-                <span>YAKINLAŞTIRMAK İÇİN KAYDIRIN</span>
+                <span>{window.matchMedia('(pointer: coarse)').matches ? 'İKİ PARMAKLA YAKINLAŞTIR' : 'YAKINLAŞTIRMAK İÇİN KAYDIRIN'}</span>
               </div>
             </>
           ) : (

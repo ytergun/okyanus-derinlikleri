@@ -52,7 +52,7 @@ function heightCanvasToNormalTexture(
 ): THREE.DataTexture {
   const w = heightCanvas.width;
   const h = heightCanvas.height;
-  const ctx = heightCanvas.getContext('2d')!;
+  const ctx = heightCanvas.getContext('2d', { willReadFrequently: true })!;
   const src = ctx.getImageData(0, 0, w, h).data;
   const out = new Uint8Array(w * h * 4);
 
@@ -88,13 +88,16 @@ function heightCanvasToNormalTexture(
       out[idx] = Math.round((nx * 0.5 + 0.5) * 255);
       out[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
       out[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      out[idx + 3] = 255;
+      out[idx + 3] = Math.round(255 * (.68 + .32 * sampleH(x, y)));
     }
   }
 
   const tex = new THREE.DataTexture(out, w, h, THREE.RGBAFormat);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -123,7 +126,7 @@ function generateSpeciesMaps(spec: SpeciesSkinSpec) {
   const heightCanvas = document.createElement('canvas');
   heightCanvas.width = W;
   heightCanvas.height = H;
-  const hCtx = heightCanvas.getContext('2d')!;
+  const hCtx = heightCanvas.getContext('2d', { willReadFrequently: true })!;
 
   let emCanvas: HTMLCanvasElement | undefined;
   let eCtx: CanvasRenderingContext2D | undefined;

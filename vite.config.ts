@@ -24,7 +24,12 @@ export default defineConfig({
       apply: 'build',
       writeBundle({ dir }) {
         // Keep local Blender exports out of the production build.
-        if (dir) cpSync('public', dir, {
+        if (!dir) return;
+        for (const name of ['inter', 'space-grotesk', 'jetbrains-mono']) {
+          cpSync(resolve('node_modules/@fontsource-variable', name, 'LICENSE'),
+            resolve(dir, 'licenses', name + '.txt'));
+        }
+        cpSync('public', dir, {
           recursive: true,
           filter: path => resolve(path) !== resolve('public/models'),
         });

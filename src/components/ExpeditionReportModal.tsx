@@ -73,7 +73,7 @@ export const ExpeditionReportModal: React.FC<ExpeditionReportModalProps> = ({
           <Award size={14} />
           <span>
             {completedMission
-              ? 'GÖREV TAMAMLANDI • DERİN OKYANUS ARAŞTIRMA SERTİFİKASI'
+              ? 'GÖREV TAMAMLANDI'
               : 'DALIŞ KEŞİF KAYIT DEFTERİ • CANLI İLERLEME'}
           </span>
         </div>
@@ -85,7 +85,7 @@ export const ExpeditionReportModal: React.FC<ExpeditionReportModalProps> = ({
         <p style={{ fontSize: 13.5, color: '#C8D8EC', lineHeight: 1.55, marginTop: 8, marginBottom: 16 }}>
           {completedMission
             ? 'Tebrikler! 5 okyanus kuşağının tamamına daldınız ve derin deniz ekosistemini incelediniz.'
-            : 'Tüm okyanus kuşaklarına (0 m – 10.935 m) dalın ve en az 3 canlı veya tarihi batık inceleyerek keşif raporunuzu tamamlayın.'}
+            : 'Raporu tamamlamak için beş kuşağa dalın ve en az üç canlı, batık veya araç inceleyin.'}
         </p>
 
         {/* Key outcome comparison: Surface vs Max Depth Reached */}

@@ -99,6 +99,16 @@ export function applySwimShader(
 ): THREE.MeshPhysicalMaterial {
   material.customProgramCacheKey = () => 'abyssal-swim-v1';
   material.onBeforeCompile = (shader) => {
+    // The normal texture's alpha stores micro-roughness, avoiding an extra sampler.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      #ifdef USE_NORMALMAP
+        roughnessFactor *= texture2D(normalMap, vNormalMapUv).a;
+      #endif
+    `).replace('#include <opaque_fragment>', `
+      float edgeLight = pow(1. - clamp(dot(normal, normalize(vViewPosition)),0.,1.), 3.);
+      outgoingLight += diffuseColor.rgb * edgeLight * vec3(.06,.17,.22);
+      #include <opaque_fragment>
+    `);
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uPhase = uniforms.uPhase;
     shader.uniforms.uMode = uniforms.uMode;

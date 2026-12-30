@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DiveOptics } from './optics';
 import { retainResources } from './resources';
 import {
   CREATURES,
@@ -64,6 +65,7 @@ interface PlacedCreature3D {
 interface PlacedLandmark3D {
   item: InspectableItem;
   landmark: AnimatedLandmark | null;
+  lights: (THREE.SpotLight | THREE.PointLight)[];
   hitbox: THREE.Mesh;
   baseX: number;
   baseY: number;
@@ -136,6 +138,7 @@ export class OceanEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
+  private optics: DiveOptics;
   private camera: THREE.PerspectiveCamera;
   private env: OceanEnvironment;
   private bubbles: BubbleAndParticleSystem;
@@ -149,6 +152,9 @@ export class OceanEngine {
   private rovHeadlamp: THREE.PointLight;
   private diveLight: THREE.SpotLight;
   private diveTarget: THREE.Object3D;
+  // Keep shader light counts stable when landmarks enter or leave the scene.
+  private surveySpot = new THREE.SpotLight(0xffffff,0);
+  private surveyFill = new THREE.PointLight(0xffffff,0);
   private hoverLight: THREE.PointLight;
   private fog: THREE.FogExp2;
   private clearColor = new THREE.Color('#9ec4d8');
@@ -174,12 +180,14 @@ export class OceanEngine {
   private hoverX = 0;
   private hoverY = 0;
   private releaseScene: () => void;
+  private compiling = new Map<THREE.Group, Promise<void>>();
   private releases = new Map<THREE.Group, () => void>();
   private slowSeconds = 0;
   private reducedRatio = false;
   private clock = new THREE.Clock();
   private lastTelemetryTime = 0;
   private disposed = false;
+  private preloadTask: number | null = null;
 
   constructor(container: HTMLElement, callbacks: OceanEngineCallbacks) {
     this.container = container;
@@ -198,6 +206,7 @@ export class OceanEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
+    this.optics = new DiveOptics(this.renderer);
     this.fog = new THREE.FogExp2('#0b5d7a', 0.014);
     this.scene.fog = this.fog;
 
@@ -216,6 +225,15 @@ export class OceanEngine {
 
     this.sunLight = new THREE.DirectionalLight('#ffd8ad', 2.2);
     this.sunLight.position.set(16, 28, 12);
+    if (container.clientWidth >= 960) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.sunLight.castShadow = true;
+      this.sunLight.shadow.mapSize.set(1024,1024);
+      Object.assign(this.sunLight.shadow.camera, {left:-14,right:14,top:14,bottom:-14,near:1,far:70});
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+      this.sunLight.shadow.normalBias = .025;
+    }
     this.scene.add(this.sunLight);
 
     // Subtle ROV underwater headlamp illuminating deep-sea 3D models
@@ -229,7 +247,7 @@ export class OceanEngine {
 
     this.diveLight = new THREE.SpotLight('#d6f3ff', 0, 36, 0.42, 0.55, 1.3);
     this.diveLight.target = this.diveTarget;
-    this.scene.add(this.diveLight);
+    this.scene.add(this.diveLight, this.surveySpot, this.surveySpot.target, this.surveyFill);
 
     // Cyan hover highlight aura around hovered creature or wreck
     this.hoverLight = new THREE.PointLight('#8ff3ff', 0, 7);
@@ -244,7 +262,7 @@ export class OceanEngine {
 
     for (const c of CREATURES) {
       const { x, z, scale, facing } = getCreatureAnchor(c);
-      const wy = depthToWorldY(c.depthMeters);
+      const wy = c.id === 'tube-worms' ? -417.95 : depthToWorldY(c.depthMeters);
 
       const hitbox = new THREE.Mesh(sphereHitGeo, hitboxMat);
       hitbox.position.set(x, wy, z);
@@ -285,6 +303,7 @@ export class OceanEngine {
       this.placedLandmarks.push({
         item: lm,
         landmark: null,
+        lights: [],
         hitbox,
         baseX: x,
         baseY: wy,
@@ -295,10 +314,16 @@ export class OceanEngine {
       });
     }
 
+    this.env.boat.group.traverse(node => {
+      if (node instanceof THREE.Mesh && node !== this.env.boat.hitbox) {
+        node.castShadow = true;
+        node.receiveShadow = true;
+      }
+    });
     this.releaseScene = retainResources(this.scene);
     this.bindEvents();
     this.clock.start();
-    this.loop();
+    this.animFrameId = requestAnimationFrame(this.loop);
     setTimeout(() => {
       if (!this.disposed) this.callbacks.onReady();
     }, 120);
@@ -351,7 +376,8 @@ export class OceanEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    if (this.paused) this.renderer.render(this.scene, this.camera);
+    this.setScrollProgress(window.scrollY / Math.max(1, document.documentElement.scrollHeight - window.innerHeight));
+    if (this.paused) this.optics.render(this.scene, this.camera, this.clock.elapsedTime, this.currentDepth, this.pointerActive ? this.pointerNdc : CENTER_NDC);
   };
 
   private updatePointer(e: MouseEvent) {
@@ -385,8 +411,9 @@ export class OceanEngine {
 
   private onClick = (e: MouseEvent) => {
     if (this.paused) return;
-    const target = e.target as HTMLElement | null;
-    if (target && target.closest('[data-ui-interactive="true"]')) return;
+    // React may remove the menu before this window listener runs.
+    if (e.composedPath().some(node => node instanceof Element &&
+      node.matches('button, input, a, dialog, [data-ui-interactive="true"]'))) return;
 
     this.updatePointer(e);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
@@ -426,15 +453,16 @@ export class OceanEngine {
     this.parallaxSmooth.lerp(this.parallaxTarget, 0.06);
 
     const surfaceBlend = depth < 0 ? Math.min(1, Math.max(0, -depth / 40)) : 0;
-    const camX = this.parallaxSmooth.x * 1.15 + Math.sin(time * 0.32) * 0.22;
+    const portrait = THREE.MathUtils.clamp((1.16 - this.camera.aspect) * 1.6, 0, 1);
+    const camX = portrait * surfaceBlend * 6.5 + this.parallaxSmooth.x * 1.15 + Math.sin(time * 0.32) * 0.22;
     const waveBob = depth < 0 ? sampleWaveHeight(camX, 6, time) * 0.35 * surfaceBlend : 0;
     const camY = worldY + waveBob;
-    const camZ = THREE.MathUtils.lerp(13.8, 16.5, surfaceBlend);
+    const camZ = THREE.MathUtils.lerp(13.8 + portrait*6, 16.5 + portrait*14, surfaceBlend);
 
     const currentSway =
       depth > 0 ? Math.sin(time * 0.27) * 0.35 * THREE.MathUtils.clamp(depth / 50, 0, 1) : 0;
-    const lookX = this.parallaxSmooth.x * 0.28 + currentSway;
-    const lookY = THREE.MathUtils.lerp(worldY - 0.5, 1.35, surfaceBlend);
+    const lookX = portrait * surfaceBlend * 6.5 + this.parallaxSmooth.x * 0.28 + currentSway;
+    const lookY = THREE.MathUtils.lerp(worldY - 0.5, 1.35 + portrait * 5, surfaceBlend);
     const lookZ = THREE.MathUtils.lerp(-3.5, -8.5, surfaceBlend);
 
     this.camera.position.set(camX, camY, camZ);
@@ -444,6 +472,7 @@ export class OceanEngine {
         (depth > 0 ? Math.sin(time * 0.37) * 0.01 : 0)
     );
 
+    this.camera.updateMatrixWorld();
     const waveAtCam = sampleWaveHeight(camX, camZ, time);
     const underwater = this.camera.position.y < waveAtCam;
     const effectiveDepth = underwater && depth < 5 ? 5 : depth;
@@ -452,6 +481,7 @@ export class OceanEngine {
     this.fog.color.copy(this.clearColor);
     this.renderer.setClearColor(this.clearColor, 1);
 
+    this.sunLight.shadow.autoUpdate = depth < 75;
     this.sunLight.color.lerpColors(
       SUN_SURFACE_COLOR,
       SUN_DEEP_COLOR,
@@ -491,6 +521,7 @@ export class OceanEngine {
       this.scene.environmentIntensity = 0.28;
     }
 
+    this.rovHeadlamp.intensity += THREE.MathUtils.smoothstep(depth, 700, 1800) * 19;
     this.rovHeadlamp.position.set(
       this.camera.position.x,
       this.camera.position.y + 1.4,
@@ -505,7 +536,7 @@ export class OceanEngine {
       .addScaledVector(this.raycaster.ray.direction, 14);
     this.diveLight.intensity = THREE.MathUtils.lerp(
       0,
-      60,
+      128,
       THREE.MathUtils.clamp((depth - 150) / 650, 0, 1)
     );
 
@@ -555,11 +586,14 @@ export class OceanEngine {
 
   private unload(group: THREE.Group) {
     this.scene.remove(group);
-    this.releases.get(group)?.();
+    const release = this.releases.get(group);
+    const ready = this.compiling.get(group);
+    if (ready && release) void ready.then(release);
+    else release?.();
     this.releases.delete(group);
   }
 
-  private materializeNextModel() {
+  private materializeNextModel(idle = false) {
     const camY = this.camera.position.y;
     let bestCreature: PlacedCreature3D | null = null;
     let bestCreatureDist = Infinity;
@@ -586,6 +620,7 @@ export class OceanEngine {
       if (lm.landmark) {
         if (d > 110) {
           this.unload(lm.landmark.group);
+          lm.lights.length = 0;
           lm.landmark = null;
         }
         continue;
@@ -597,7 +632,19 @@ export class OceanEngine {
     }
 
     // Preload outside the 46/50 visibility limits, evict much farther away.
-    if (Math.min(bestCreatureDist, bestLandmarkDist) > 75) return;
+    const nearest = Math.min(bestCreatureDist, bestLandmarkDist);
+    if (nearest > 75 || (nearest > 30 && Math.abs(this.targetScrollT-this.smoothScrollT)>.012)) return;
+
+    // Visible subjects take priority. Prepare the rest between animation frames.
+    if (!idle && nearest > 23 && typeof window.requestIdleCallback === 'function') {
+      if (this.preloadTask === null) {
+        this.preloadTask = window.requestIdleCallback(() => {
+          this.preloadTask = null;
+          if (!this.disposed && !this.paused) this.materializeNextModel(true);
+        }, {timeout: 240});
+      }
+      return;
+    }
 
     if (bestLandmark && bestLandmarkDist <= bestCreatureDist) {
       const built = createLandmarkModel(bestLandmark.item.modelKey);
@@ -608,6 +655,14 @@ export class OceanEngine {
       this.releases.set(built.group, retainResources(built.group));
       this.scene.add(built.group);
       bestLandmark.landmark = built;
+      const lights = bestLandmark.lights;
+      built.group.traverse(obj => {
+        if (obj instanceof THREE.SpotLight || obj instanceof THREE.PointLight) {
+          lights.push(obj);
+          obj.visible = false;
+        }
+      });
+      this.warmShaders(built.group);
     } else if (bestCreature) {
       const built = createCreatureModel(bestCreature.item.id);
       built.group.position.set(bestCreature.baseX, bestCreature.baseY, bestCreature.baseZ);
@@ -619,6 +674,54 @@ export class OceanEngine {
       this.releases.set(built.group, retainResources(built.group));
       this.scene.add(built.group);
       bestCreature.model = built;
+      this.warmShaders(built.group);
+    }
+  }
+
+  private warmShaders(group: THREE.Group) {
+    // Distant specimens use thin-shell translucency. Full refraction stays in
+    // the close-up viewer; the main camera avoids a second full-scene pass.
+    group.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const material = node.material;
+      if (material instanceof THREE.MeshPhysicalMaterial && material.transmission > 0) {
+        material.opacity *= 1 - .36 * material.transmission;
+        material.transmission = 0;
+        material.transparent = true;
+      }
+    });
+    if (!this.renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    group.visible = false;
+    const ready = this.optics.prepare(group, this.scene, this.camera)
+      .then(() => { this.compiling.delete(group); })
+      .catch(error => {
+        this.compiling.delete(group);
+        if (!this.disposed) console.warn('[OceanEngine] Shader warmup',error);
+      });
+    this.compiling.set(group,ready);
+  }
+
+  private syncSurveyLights() {
+    this.surveySpot.intensity = this.surveyFill.intensity = 0;
+    let nearest = Infinity;
+    for (const lm of this.placedLandmarks) {
+      const distance = Math.abs(lm.baseY - this.camera.position.y);
+      if (!lm.landmark?.group.visible || distance >= nearest) continue;
+      nearest = distance;
+      this.surveySpot.intensity = this.surveyFill.intensity = 0;
+      for (const src of lm.lights) {
+        const light = src instanceof THREE.SpotLight ? this.surveySpot : this.surveyFill;
+        src.getWorldPosition(light.position);
+        light.color.copy(src.color);
+        light.intensity = src.intensity;
+        light.distance = src.distance;
+        light.decay = src.decay;
+        if (src instanceof THREE.SpotLight) {
+          src.target.getWorldPosition(this.surveySpot.target.position);
+          this.surveySpot.angle = src.angle;
+          this.surveySpot.penumbra = src.penumbra;
+        }
+      }
     }
   }
 
@@ -637,7 +740,7 @@ export class OceanEngine {
   }
 
   private loop = () => {
-    if (this.disposed) return;
+    if (this.disposed || this.paused) return;
     this.animFrameId = requestAnimationFrame(this.loop);
 
     const dt = this.clock.getDelta();
@@ -664,7 +767,7 @@ export class OceanEngine {
     // Animate visible Three.js 3D creatures + cursor-evasion reaction + hover scale
     for (const pc of this.placedCreatures) {
       const dy = Math.abs(pc.baseY - this.camera.position.y);
-      const visible = dy < 46;
+      const visible = dy < 46 && !!pc.model && !this.compiling.has(pc.model.group);
       pc.hitbox.visible = visible && !!pc.model;
       if (!pc.model) continue;
       pc.model.group.visible = visible;
@@ -700,7 +803,10 @@ export class OceanEngine {
         if (pc.item.id !== 'tube-worms') {
           const swayX = Math.sin(time * 0.42 + pc.baseY) * 1.15;
           const swayZ = Math.cos(time * 0.34 + pc.baseY) * 0.45;
-          pc.model.group.position.x = pc.baseX + swayX + pc.fleeX;
+          const schooling = pc.item.id.endsWith('-school');
+          const current = Math.sin(time*.27 + pc.baseY*.35);
+          pc.model.group.position.y = pc.baseY + current * (schooling ? .43 : .21);
+          pc.model.group.position.x = pc.baseX + swayX + pc.fleeX + (schooling ? current * 1.3 : 0);
           pc.model.group.position.z = pc.baseZ + swayZ + pc.fleeZ;
           pc.hitbox.position.copy(pc.model.group.position);
         }
@@ -718,7 +824,7 @@ export class OceanEngine {
     // Animate visible 3D historic wrecks & deep submersibles
     for (const lm of this.placedLandmarks) {
       const dy = Math.abs(lm.baseY - this.camera.position.y);
-      const visible = dy < 50;
+      const visible = dy < 50 && !!lm.landmark && !this.compiling.has(lm.landmark.group);
       lm.hitbox.visible = visible && !!lm.landmark;
       if (!lm.landmark) continue;
       lm.landmark.group.visible = visible;
@@ -746,6 +852,7 @@ export class OceanEngine {
       this.hoverLight.intensity += (0 - this.hoverLight.intensity) * Math.min(1, dt * 12);
     }
 
+    this.syncSurveyLights();
     this.updateHoverRaycast();
 
     if (time - this.lastTelemetryTime > 0.045 &&
@@ -757,22 +864,31 @@ export class OceanEngine {
       this.callbacks.onTelemetry(telemetry, this.smoothScrollT, scrollVelocity);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.optics.render(this.scene, this.camera, this.clock.elapsedTime, this.currentDepth, this.pointerActive ? this.pointerNdc : CENTER_NDC);
   };
 
   public dispose() {
     this.disposed = true;
+    if (this.preloadTask !== null) window.cancelIdleCallback(this.preloadTask);
     cancelAnimationFrame(this.animFrameId);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('click', this.onClick);
-    for (const release of this.releases.values()) release();
+    for (const group of this.releases.keys()) this.unload(group);
     this.releases.clear();
+    this.optics.dispose();
+    this.sunLight.shadow.dispose();
     this.releaseScene();
     if (this.envRenderTarget) {
       this.envRenderTarget.dispose();
     }
-    this.renderer.dispose();
+    // Three.js polls its program cache until parallel linking has completed.
+    // Destroying that cache early breaks the pending compileAsync callbacks.
+    if (this.compiling.size) {
+      void Promise.all(this.compiling.values()).then(() => this.renderer.dispose());
+    } else {
+      this.renderer.dispose();
+    }
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }

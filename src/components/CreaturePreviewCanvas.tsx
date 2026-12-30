@@ -109,8 +109,6 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
     let yaw = 0.65;
     let pitch = 0.24;
     let dragging = false;
-    let lastX = 0;
-    let lastY = 0;
     let disposed = false;
 
     const box = new THREE.Box3().setFromObject(modelGroup);
@@ -119,29 +117,51 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
     modelGroup.position.sub(center);
     radius = Math.max(2.2, sphere.radius * 2.55);
 
+    const pointers = new Map<number, THREE.Vector2>();
+    const distance = () => {
+      const [a,b] = pointers.values();
+      return a && b ? Math.max(1, a.distanceTo(b)) : 1;
+    };
+    const maxRadius = Math.max(18, radius * 2);
     const onPointerDown = (e: PointerEvent) => {
+      dom.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, new THREE.Vector2(e.clientX,e.clientY));
       dragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      yaw -= dx * 0.01;
-      pitch = Math.max(-1.1, Math.min(1.1, pitch + dy * 0.01));
+      const point = pointers.get(e.pointerId);
+      if (!point) return;
+      const before = distance();
+      const dx = e.clientX - point.x;
+      const dy = e.clientY - point.y;
+      point.set(e.clientX,e.clientY);
+      if (pointers.size >= 2) {
+        radius = THREE.MathUtils.clamp(radius * before / distance(), 1.6, maxRadius);
+      } else {
+        yaw -= dx * .01;
+        pitch = THREE.MathUtils.clamp(pitch + dy*.01, -1.1, 1.1);
+      }
     };
-    const onPointerUp = () => {
-      dragging = false;
+    const onPointerUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      dragging = pointers.size > 0;
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      radius = Math.max(1.6, Math.min(18, radius + e.deltaY * 0.004));
+      radius = Math.max(1.6, Math.min(maxRadius, radius + e.deltaY * 0.004));
     };
 
     const dom = renderer.domElement;
+    dom.style.touchAction = 'none';
+    const observer = new ResizeObserver(() => {
+      const {clientWidth:w, clientHeight:h} = host;
+      if (!w || !h) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    observer.observe(host);
+    dom.addEventListener('lostpointercapture', onPointerUp);
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -175,6 +195,8 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
 
     return () => {
       disposed = true;
+      observer.disconnect();
+      dom.removeEventListener('lostpointercapture', onPointerUp);
       cancelAnimationFrame(raf);
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);

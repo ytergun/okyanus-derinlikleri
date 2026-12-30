@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   depthToScroll,
+  scrollToDepth,
   getTelemetryAtDepth,
   InspectableItem,
   OceanZone,
@@ -34,6 +35,7 @@ export function App() {
   // Mount on first use, then preserve the catalog search and filters.
   const [catalogOpen, setCatalogOpen] = useState<boolean>();
   const [reportOpen, setReportOpen] = useState(false);
+  const [hideCards, setHideCards] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [webglAvailable, setWebglAvailable] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -94,28 +96,33 @@ export function App() {
     const sound = new OceanSoundEngine();
     soundRef.current = sound;
 
+    const updateTelemetry = (snap: TelemetrySnapshot, prog: number, vel: number) => {
+      setTelemetry(snap);
+      setScrollProgress(prog);
+      setScrollVelocity(vel);
+      sound.update(snap.depthMeters, vel);
+      if (snap.depthMeters > 2) {
+        setProgress((prev) => {
+          const nextMax = Math.max(prev.maxDepthReached, Math.round(snap.depthMeters));
+          const zoneId = snap.zone.id;
+          const shouldAddZone = zoneId !== 'surface' && !prev.visitedZones.includes(zoneId);
+          if (nextMax === prev.maxDepthReached && !shouldAddZone) return prev;
+          return {
+            ...prev,
+            maxDepthReached: nextMax,
+            visitedZones: shouldAddZone ? [...prev.visitedZones, zoneId] : prev.visitedZones,
+          };
+        });
+      }
+    };
+
     let engine: OceanEngine | null = null;
+    let contextLost = false;
     try {
       engine = new OceanEngine(host, {
         onReady: () => setEngineReady(true),
         onTelemetry: (snap, prog, vel) => {
-          setTelemetry(snap);
-          setScrollProgress(prog);
-          setScrollVelocity(vel);
-          sound.update(snap.depthMeters, vel);
-          if (snap.depthMeters > 2) {
-            setProgress((prev) => {
-              const nextMax = Math.max(prev.maxDepthReached, Math.round(snap.depthMeters));
-              const zoneId = snap.zone.id;
-              const shouldAddZone = zoneId !== 'surface' && !prev.visitedZones.includes(zoneId);
-              if (nextMax === prev.maxDepthReached && !shouldAddZone) return prev;
-              return {
-                ...prev,
-                maxDepthReached: nextMax,
-                visitedZones: shouldAddZone ? [...prev.visitedZones, zoneId] : prev.visitedZones,
-              };
-            });
-          }
+          if (!contextLost) updateTelemetry(snap, prog, vel);
         },
         onHoverItem: (hovered) => setHoveredItem(hovered),
         onSelectItem: (item) => recordDiscovery(item),
@@ -132,6 +139,7 @@ export function App() {
 
     const onContextLost = (ev: Event) => {
       ev.preventDefault();
+      contextLost = true;
       console.warn('[OceanEngine] WebGL bağlamı kaybedildi.', (ev as WebGLContextEvent).statusMessage);
       setWebglAvailable(false);
       setWebglError(
@@ -140,8 +148,10 @@ export function App() {
     };
     const onContextRestored = () => {
       if (!engine) return;
+      contextLost = false;
       setWebglAvailable(true);
       setWebglError(null);
+      handleScroll();
     };
     const canvasEl = host.querySelector('canvas');
     canvasEl?.addEventListener('webglcontextrestored', onContextRestored);
@@ -150,7 +160,11 @@ export function App() {
     const handleScroll = () => {
       const maxScroll = Math.max(1, TOTAL_SCROLL_HEIGHT - window.innerHeight);
       const t = window.scrollY / maxScroll;
-      engine?.setScrollProgress(t);
+      if (engine && !contextLost) {
+        engine.setScrollProgress(t);
+      } else {
+        updateTelemetry(getTelemetryAtDepth(scrollToDepth(t)), t, 0);
+      }
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -208,7 +222,7 @@ export function App() {
   }, [telemetry.depthMeters]);
 
   return (
-    <div style={{ position: 'relative', minHeight: '100vh' }}>
+    <div className={hideCards ? 'clear-view' : undefined} style={{ position: 'relative', minHeight: '100vh' }}>
       {/* Full-bleed fixed Three.js WebGL Ocean Canvas */}
       <div
         ref={canvasHostRef}
@@ -288,7 +302,7 @@ export function App() {
 
       <StorySections
         scrollProgress={scrollProgress}
-        onStartDive={() => scrollToNormalized(0.18)}
+        onStartDive={() => scrollToNormalized(0.21)}
         onSelectItem={(item) => recordDiscovery(item)}
         onDiveToItem={handleDiveToItem}
         onOpenReport={() => setReportOpen(true)}
@@ -299,6 +313,8 @@ export function App() {
         telemetry={telemetry}
         hoveredItem={hoveredItem}
         soundEnabled={soundEnabled}
+        hideCards={hideCards}
+        onToggleCards={() => setHideCards(value => !value)}
         visitedZonesCount={progress.visitedZones.length}
         discoveredCount={progress.discoveredIds.length}
         onOpenReport={() => setReportOpen(true)}

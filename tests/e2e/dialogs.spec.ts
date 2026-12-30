@@ -37,6 +37,8 @@ test('catalog traps focus, locks scrolling and opens the photo fallback', async 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden');
+  await page.getByRole('button', { name: 'DALIŞA BAŞLA', exact: true }).click();
+  await expect(page.getByTitle('Dalış Keşif Raporunu Aç')).toContainText('2/5');
 });
 
 test('reset requires explicit confirmation and returns focus', async ({ page }) => {

@@ -3,7 +3,7 @@ import { createRealisticBubbleMaterial } from './shaders';
 import { createSoftGlowSprite } from './textures';
 
 const BUBBLE_COUNT = 900;
-const SNOW_COUNT = 1800;
+const SNOW_COUNT = 2800;
 
 interface BubbleSlot {
   active: boolean;
@@ -226,7 +226,7 @@ export class BubbleAndParticleSystem {
       const phase = this.snowSeeds[i * 3];
       const driftSpeed = this.snowSeeds[i * 3 + 1];
 
-      let sx = snowArr[i * 3] + Math.sin(time * 0.6 + phase) * 0.008;
+      let sx = snowArr[i * 3] + Math.sin(time * 0.6 + phase) * safeDt * .48;
       let sy = snowArr[i * 3 + 1] - driftSpeed * safeDt * 0.45;
       let sz = snowArr[i * 3 + 2];
 
@@ -257,7 +257,7 @@ export class BubbleAndParticleSystem {
       const pulse = 0.52 + 0.14 * Math.sin(time * 1.6);
       this.snowMat.color.set(depthMeters > 6000 ? '#5cf0ff' : '#738eff');
       this.snowMat.opacity = pulse;
-      this.snowMat.size = 0.36;
+      this.snowMat.size = 0.24;
     }
   }
 

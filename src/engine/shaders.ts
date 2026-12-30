@@ -12,7 +12,7 @@ export function createOceanSurfaceMaterial(waterNormalMap: THREE.Texture): THREE
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(0.42, 0.34, -0.84).normalize() },
+      uSunDir: { value: new THREE.Vector3(0.35, 0.168, -0.88).normalize() },
       uCamPos: { value: new THREE.Vector3(0, 10, 26) },
       uNormalMap: { value: waterNormalMap },
       uShipPos: { value: new THREE.Vector3(7.4, 0, -4.4) },
@@ -193,9 +193,13 @@ ${wavesToGLSL()}
           float sy = sin(uShipYaw);
           vec2 localShip = vec2(shipRel.x * cy - shipRel.y * sy, shipRel.x * sy + shipRel.y * cy);
           float hullEllip = length(vec2((localShip.x - 0.4) / 6.2, localShip.y / 1.95));
+          float sternDistance = max(0., -localShip.x - 4.4);
+          float wake = exp(-sternDistance*.15) * smoothstep(0.,2.,sternDistance) *
+            exp(-abs(abs(localShip.y)-1.15-.24*sternDistance)*1.45) *
+            smoothstep(.24,.78,noise2D(localShip*vec2(1.5,5.)+vec2(uTime*.88,0.)));
           float hullFoam = (1.0 - smoothstep(0.92, 1.24, hullEllip)) * smoothstep(0.32, 0.75, foamNoise);
 
-          float totalFoam = clamp(crestFoam * 0.75 + hullFoam * 0.85 + clamp(vRippleFoam, 0.0, 0.6), 0.0, 0.95);
+          float totalFoam = clamp(crestFoam * 0.75 + hullFoam * 0.85 + wake*.78 + clamp(vRippleFoam, 0.0, 0.6), 0.0, 0.95);
 
           vec3 col = mix(waterBody, skyRefl, clamp(fresnel, 0.0, 0.94)) + sunCol;
           col = mix(col, vec3(0.92, 0.96, 0.99), totalFoam);
@@ -204,7 +208,7 @@ ${wavesToGLSL()}
           float fogFactor = smoothstep(55.0, 225.0, dist);
           col = mix(col, vec3(0.76, 0.54, 0.46), fogFactor * 0.86);
 
-          gl_FragColor = vec4(col, 0.97);
+          gl_FragColor = vec4(pow(max(col,vec3(0.)),vec3(2.1))*.78, 0.97);
         } else {
           // Underwater looking UP at surface (Snell's Window + Voronoi caustics)
           vec3 nDown = -N;
@@ -220,7 +224,7 @@ ${wavesToGLSL()}
 
           vec3 col = mix(internalCol, windowCol, snellWindow);
           float fadeDist = 1.0 - smoothstep(42.0, 180.0, dist);
-          gl_FragColor = vec4(col, 0.88 * fadeDist);
+          gl_FragColor = vec4(pow(max(col,vec3(0.)),vec3(2.1))*.78, 0.88 * fadeDist);
         }
       }
     `,
@@ -234,7 +238,7 @@ export function createSkyDomeMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(0.42, 0.34, -0.84).normalize() },
+      uSunDir: { value: new THREE.Vector3(0.35, 0.168, -0.88).normalize() },
       uDeepColor: { value: new THREE.Color('#084b73') },
       uUnderwaterBlend: { value: 0.0 },
     },
@@ -305,18 +309,18 @@ export function createSkyDomeMaterial(): THREE.ShaderMaterial {
         if (d.y > 0.015) {
           vec2 uv = d.xz / (d.y + 0.16);
           float cloudDensity = fbm5(uv * 0.85 + vec2(uTime * 0.008, uTime * 0.003));
-          float cloudMask = smoothstep(0.46, 0.76, cloudDensity) *
+          float cloudMask = smoothstep(0.37, 0.68, cloudDensity) *
                             smoothstep(0.015, 0.18, d.y) *
                             (1.0 - smoothstep(0.45, 0.92, d.y));
           float rimLight = pow(sunAmt, 2.5);
           vec3 cloudShadow = vec3(0.32, 0.38, 0.50);
           vec3 cloudLit = mix(vec3(0.88, 0.82, 0.84), vec3(1.0, 0.76, 0.56), rimLight);
           vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.42, 0.78, cloudDensity) * 0.8 + rimLight * 0.35);
-          col = mix(col, cloudCol, cloudMask * 0.68);
+          col = mix(col, cloudCol, cloudMask * 0.84);
         }
 
         col = mix(col, uDeepColor, clamp(uUnderwaterBlend, 0.0, 1.0));
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(pow(max(col,vec3(0.)),vec3(2.1))*.78, 1.0);
       }
     `,
   });
