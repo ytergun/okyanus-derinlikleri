@@ -1,5 +1,6 @@
+import { Modal, ModalClose } from './Modal';
 import React from 'react';
-import { Award, CheckCircle2, Compass, RotateCcw, X } from 'lucide-react';
+import { Award, CheckCircle2, Compass, RotateCcw } from 'lucide-react';
 import {
   CREATURES,
   getTelemetryAtDepth,
@@ -30,6 +31,7 @@ export const ExpeditionReportModal: React.FC<ExpeditionReportModalProps> = ({
   onInspectItem,
   onResetProgress,
 }) => {
+  const [confirmReset, setConfirmReset] = React.useState(false);
   if (!open) return null;
 
   const underwaterZones = OCEAN_ZONES.filter((z) => z.id !== 'surface');
@@ -41,21 +43,7 @@ export const ExpeditionReportModal: React.FC<ExpeditionReportModalProps> = ({
   const completedMission = visitedZones.length >= underwaterZones.length && discoveredItems.length >= 3;
 
   return (
-    <div
-      data-ui-interactive="true"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 92,
-        background: 'rgba(2, 7, 16, 0.84)',
-        backdropFilter: 'blur(12px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-      }}
-    >
+    <Modal variant="report" label="Dalış keşif raporu" onClose={onClose}>
       <div
         className="glass-panel"
         onClick={(e) => e.stopPropagation()}
@@ -69,28 +57,7 @@ export const ExpeditionReportModal: React.FC<ExpeditionReportModalProps> = ({
           position: 'relative',
         }}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Kapat"
-          style={{
-            position: 'absolute',
-            top: 16,
-            right: 16,
-            width: 36,
-            height: 36,
-            borderRadius: '50%',
-            border: '1px solid rgba(255,107,74,0.45)',
-            background: 'rgba(5,13,28,0.85)',
-            color: '#F4F8FF',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-          }}
-        >
-          <X size={16} />
-        </button>
+        <ModalClose onClose={onClose} />
 
         <div
           className="font-mono-tech"
@@ -265,7 +232,7 @@ export const ExpeditionReportModal: React.FC<ExpeditionReportModalProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <button
             type="button"
-            onClick={onResetProgress}
+            onClick={() => setConfirmReset(true)}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -289,6 +256,25 @@ export const ExpeditionReportModal: React.FC<ExpeditionReportModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+      {confirmReset && (
+        <Modal variant="confirm" label="Keşfi sıfırla" onClose={() => setConfirmReset(false)}>
+          <div className="glass-panel reset-confirm">
+            <h2>Keşif kaydı silinsin mi?</h2>
+            <p>Ziyaret ettiğin bölgeler, keşiflerin ve en derin dalış kaydın silinecek. Bu işlem geri alınamaz.</p>
+            <div>
+              <button type="button" className="glass-panel-subtle" onClick={() => setConfirmReset(false)}>
+                Vazgeç
+              </button>
+              <button type="button" className="coral-pill-btn" onClick={() => {
+                setConfirmReset(false);
+                onResetProgress();
+              }}>
+                Kaydı sil
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </Modal>
   );
 };

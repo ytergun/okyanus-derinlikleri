@@ -1,11 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { retainResources } from '../engine/resources';
 import { createCreatureModel } from '../engine/procedural/species';
 import { createLandmarkModel } from '../engine/landmarks';
 import { createSkyDomeMaterial } from '../engine/shaders';
 import { createSoftGlowSprite } from '../engine/textures';
 
 interface CreaturePreviewCanvasProps {
+  onUnavailable: () => void;
   creatureId: string;
   modelKey?: string;
   isLandmark?: boolean;
@@ -13,6 +15,7 @@ interface CreaturePreviewCanvasProps {
 }
 
 export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
+  onUnavailable,
   creatureId,
   modelKey,
   isLandmark = false,
@@ -24,7 +27,19 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
     const host = hostRef.current;
     if (!host) return;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch (error) {
+      console.error('[CreaturePreview] WebGL başlatılamadı.', creatureId, error);
+      onUnavailable();
+      return;
+    }
+    const onContextLost = (event: Event) => {
+      console.warn('[CreaturePreview] WebGL bağlamı kaybedildi.', creatureId, (event as WebGLContextEvent).statusMessage);
+      onUnavailable();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -88,6 +103,7 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
     const creatureInst = isLandmark ? null : createCreatureModel(creatureId);
     const modelGroup = landmarkInst ? landmarkInst.group : creatureInst!.group;
     scene.add(modelGroup);
+    const release = retainResources(scene);
 
     let radius = 4.2;
     let yaw = 0.65;
@@ -164,11 +180,13 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('wheel', onWheel);
+      dom.removeEventListener('webglcontextlost', onContextLost);
+      release();
       envRT.dispose();
       renderer.dispose();
       if (dom.parentElement === host) host.removeChild(dom);
     };
-  }, [creatureId, modelKey, isLandmark, accentGlow]);
+  }, [creatureId, modelKey, isLandmark, accentGlow, onUnavailable]);
 
   return (
     <div

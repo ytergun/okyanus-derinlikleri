@@ -1,28 +1,31 @@
-import React, { useEffect, useState } from 'react';
-import { Anchor, ArrowDownRight, Box, Camera, Sparkles, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Modal, ModalClose } from './Modal';
+import React, { useCallback, useState } from 'react';
+import { Anchor, ArrowDownRight, Box, Camera, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import { InspectableItem, MAX_OCEAN_DEPTH, OCEAN_ZONES } from '../data/oceanData';
 import { CreaturePreviewCanvas } from './CreaturePreviewCanvas';
 
 interface CreatureModalProps {
+  webglAvailable: boolean;
   item: InspectableItem | null;
   onClose: () => void;
   onDiveToItem: (item: InspectableItem) => void;
 }
 
 export const CreatureModal: React.FC<CreatureModalProps> = ({
+  webglAvailable,
   item,
   onClose,
   onDiveToItem,
 }) => {
-  const [viewMode, setViewMode] = useState<'3d' | 'photo'>('3d');
+  const [preferredMode, setViewMode] = useState<'3d' | 'photo'>(
+    item?.kind === 'landmark' ? 'photo' : '3d'
+  );
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const onPreviewFailure = useCallback(() => setPreviewFailed(true), []);
+  const canPreview = webglAvailable && !previewFailed;
+  const viewMode = canPreview ? preferredMode : 'photo';
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50 });
   const [zoomed, setZoomed] = useState(false);
-
-  useEffect(() => {
-    if (!item) return;
-    setViewMode(item.kind === 'landmark' ? 'photo' : '3d');
-    setZoomed(false);
-  }, [item]);
 
   if (!item) return null;
 
@@ -43,21 +46,7 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
   };
 
   return (
-    <div
-      data-ui-interactive="true"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 90,
-        background: 'rgba(2, 7, 16, 0.82)',
-        backdropFilter: 'blur(14px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20,
-      }}
-    >
+    <Modal variant="creature" label={item.name} onClose={onClose}>
       <div
         className="glass-panel creature-modal-grid"
         onClick={(e) => e.stopPropagation()}
@@ -72,29 +61,7 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
           background: 'rgba(4, 12, 26, 0.95)',
         }}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Kapat"
-          style={{
-            position: 'absolute',
-            top: 16,
-            right: 16,
-            zIndex: 5,
-            width: 38,
-            height: 38,
-            borderRadius: '50%',
-            border: '1px solid rgba(255,107,74,0.45)',
-            background: 'rgba(5,13,28,0.85)',
-            color: '#F4F8FF',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-          }}
-        >
-          <X size={16} />
-        </button>
+        <ModalClose onClose={onClose} />
 
         {/* Left: Live 360° Three.js Model Viewer OR Real Documentary Photo */}
         <div
@@ -123,6 +90,8 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
           >
             <button
               type="button"
+              disabled={!canPreview}
+              title={canPreview ? undefined : '3B model kullanılamıyor'}
               onClick={() => setViewMode('3d')}
               className="coral-pill-btn"
               style={{
@@ -156,6 +125,7 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
             <>
               <div style={{ flex: 1, minHeight: 330, position: 'relative' }}>
                 <CreaturePreviewCanvas
+                  onUnavailable={onPreviewFailure}
                   creatureId={item.id}
                   modelKey={item.modelKey}
                   isLandmark={isLandmark}
@@ -424,6 +394,6 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

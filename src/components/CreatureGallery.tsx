@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { retainResources } from '../engine/resources';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CREATURES } from '../data/oceanData';
 import { createCreatureModel, ProceduralCreature } from '../engine/procedural/species';
@@ -42,7 +43,11 @@ export const CreatureGallery: React.FC = () => {
       scene.background = new THREE.Color(0x061426);
 
       const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      const room = new RoomEnvironment();
+      const envTarget = pmrem.fromScene(room, 0.04);
+      room.dispose();
+      pmrem.dispose();
+      scene.environment = envTarget.texture;
       scene.environmentIntensity = 0.72;
 
       const cols = 6;
@@ -178,16 +183,20 @@ export const CreatureGallery: React.FC = () => {
         }
         renderer.render(scene, camera);
       };
+      const release = retainResources(scene);
       animate();
 
       return () => {
         disposed = true;
         cancelAnimationFrame(rafId);
         window.removeEventListener('resize', onResize);
-        pmrem.dispose();
+        release();
+        envTarget.dispose();
+        renderer.domElement.remove();
         renderer.dispose();
       };
     } catch (err) {
+      console.error('[CreatureGallery] Galeri oluşturulamadı.', err);
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
   }, []);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { retainResources } from './resources';
 import {
   CREATURES,
   CreatureInfo,
@@ -167,7 +168,15 @@ export class OceanEngine {
   private hoveredId: string | null = null;
 
   private animFrameId = 0;
-  private frameCount = 0;
+  private paused = false;
+  private lastProgress = -1;
+  private lastVelocity = 0;
+  private hoverX = 0;
+  private hoverY = 0;
+  private releaseScene: () => void;
+  private releases = new Map<THREE.Group, () => void>();
+  private slowSeconds = 0;
+  private reducedRatio = false;
   private clock = new THREE.Clock();
   private lastTelemetryTime = 0;
   private disposed = false;
@@ -242,7 +251,6 @@ export class OceanEngine {
       hitbox.scale.setScalar(Math.max(0.95, scale * 0.95));
       hitbox.userData.item = c;
       this.scene.add(hitbox);
-      this.hitboxes.push(hitbox);
 
       this.placedCreatures.push({
         item: c,
@@ -273,7 +281,6 @@ export class OceanEngine {
       hitbox.scale.set(hitSize[0], hitSize[1], hitSize[2]);
       hitbox.userData.item = lm;
       this.scene.add(hitbox);
-      this.hitboxes.push(hitbox);
 
       this.placedLandmarks.push({
         item: lm,
@@ -288,6 +295,7 @@ export class OceanEngine {
       });
     }
 
+    this.releaseScene = retainResources(this.scene);
     this.bindEvents();
     this.clock.start();
     this.loop();
@@ -322,6 +330,20 @@ export class OceanEngine {
     window.addEventListener('click', this.onClick);
   }
 
+  public setPaused(paused: boolean) {
+    if (this.disposed || this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      cancelAnimationFrame(this.animFrameId);
+    } else {
+      // Rebase the clock without advancing the simulation during the pause.
+      const elapsed = this.clock.elapsedTime;
+      this.clock.start();
+      this.clock.elapsedTime = elapsed;
+      this.animFrameId = requestAnimationFrame(this.loop);
+    }
+  }
+
   private onResize = () => {
     if (this.disposed) return;
     const w = this.container.clientWidth;
@@ -329,9 +351,10 @@ export class OceanEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.paused) this.renderer.render(this.scene, this.camera);
   };
 
-  private onPointerMove = (e: PointerEvent) => {
+  private updatePointer(e: MouseEvent) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const ny = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -340,6 +363,11 @@ export class OceanEngine {
     this.pointerClient.x = e.clientX;
     this.pointerClient.y = e.clientY;
     this.parallaxTarget.set(nx * 1.15, ny * 0.55);
+  }
+
+  private onPointerMove = (e: PointerEvent) => {
+    if (this.paused) return;
+    this.updatePointer(e);
 
     if (this.currentDepth < 0) {
       const now = this.clock.elapsedTime;
@@ -356,9 +384,11 @@ export class OceanEngine {
   };
 
   private onClick = (e: MouseEvent) => {
+    if (this.paused) return;
     const target = e.target as HTMLElement | null;
     if (target && target.closest('[data-ui-interactive="true"]')) return;
 
+    this.updatePointer(e);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(this.hitboxes, false);
     if (hits.length > 0) {
@@ -489,6 +519,10 @@ export class OceanEngine {
     if (hits.length > 0) {
       const item = hits[0].object.userData.item as InspectableItem | undefined;
       if (item) {
+        if (this.hoveredId === item.id && this.hoverX === this.pointerClient.x &&
+            this.hoverY === this.pointerClient.y) return;
+        this.hoverX = this.pointerClient.x;
+        this.hoverY = this.pointerClient.y;
         this.hoveredId = item.id;
         this.renderer.domElement.style.cursor = 'pointer';
         this.callbacks.onHoverItem({
@@ -519,14 +553,26 @@ export class OceanEngine {
     this.renderer.domElement.style.cursor = 'default';
   }
 
+  private unload(group: THREE.Group) {
+    this.scene.remove(group);
+    this.releases.get(group)?.();
+    this.releases.delete(group);
+  }
+
   private materializeNextModel() {
     const camY = this.camera.position.y;
     let bestCreature: PlacedCreature3D | null = null;
     let bestCreatureDist = Infinity;
 
     for (const pc of this.placedCreatures) {
-      if (pc.model !== null) continue;
       const d = Math.abs(pc.baseY - camY);
+      if (pc.model) {
+        if (d > 110) {
+          this.unload(pc.model.group);
+          pc.model = null;
+        }
+        continue;
+      }
       if (d < bestCreatureDist) {
         bestCreatureDist = d;
         bestCreature = pc;
@@ -536,18 +582,22 @@ export class OceanEngine {
     let bestLandmark: PlacedLandmark3D | null = null;
     let bestLandmarkDist = Infinity;
     for (const lm of this.placedLandmarks) {
-      if (lm.landmark !== null) continue;
       const d = Math.abs(lm.baseY - camY);
+      if (lm.landmark) {
+        if (d > 110) {
+          this.unload(lm.landmark.group);
+          lm.landmark = null;
+        }
+        continue;
+      }
       if (d < bestLandmarkDist) {
         bestLandmarkDist = d;
         bestLandmark = lm;
       }
     }
 
-    const urgent = bestCreatureDist < 55 || bestLandmarkDist < 55;
-    if (!urgent && (this.frameCount < 8 || this.frameCount % 3 !== 0)) {
-      return;
-    }
+    // Preload outside the 46/50 visibility limits, evict much farther away.
+    if (Math.min(bestCreatureDist, bestLandmarkDist) > 75) return;
 
     if (bestLandmark && bestLandmarkDist <= bestCreatureDist) {
       const built = createLandmarkModel(bestLandmark.item.modelKey);
@@ -555,6 +605,7 @@ export class OceanEngine {
       built.group.rotation.y = bestLandmark.rotY;
       built.group.scale.setScalar(bestLandmark.baseScale);
       built.group.visible = bestLandmarkDist < 50;
+      this.releases.set(built.group, retainResources(built.group));
       this.scene.add(built.group);
       bestLandmark.landmark = built;
     } else if (bestCreature) {
@@ -565,15 +616,29 @@ export class OceanEngine {
         built.group.rotation.y = Math.PI;
       }
       built.group.visible = bestCreatureDist < 46;
+      this.releases.set(built.group, retainResources(built.group));
       this.scene.add(built.group);
       bestCreature.model = built;
+    }
+  }
+
+  private adjustResolution(dt: number, velocity: number) {
+    // Keep the original resolution at rest and on devices sustaining smooth motion.
+    const moving = Math.abs(velocity) > 0.002;
+    const native = Math.min(window.devicePixelRatio || 1, 2);
+    this.slowSeconds = moving && dt > 1 / 30 && dt < 0.2 ? this.slowSeconds + dt : 0;
+    if (!this.reducedRatio && native > 1.5 && this.slowSeconds > 0.45) {
+      this.renderer.setPixelRatio(1.5);
+      this.reducedRatio = true;
+    } else if (this.reducedRatio && !moving) {
+      this.renderer.setPixelRatio(native);
+      this.reducedRatio = false;
     }
   }
 
   private loop = () => {
     if (this.disposed) return;
     this.animFrameId = requestAnimationFrame(this.loop);
-    this.frameCount++;
 
     const dt = this.clock.getDelta();
     const time = this.clock.elapsedTime;
@@ -582,6 +647,8 @@ export class OceanEngine {
     this.smoothScrollT += (this.targetScrollT - this.smoothScrollT) * Math.min(1, dt * 8.5);
     const scrollVelocity = (this.smoothScrollT - this.prevSmoothT) / Math.max(dt, 0.008);
 
+    if (Math.abs(this.targetScrollT - this.smoothScrollT) < 1e-7) this.smoothScrollT = this.targetScrollT;
+    this.adjustResolution(dt, scrollVelocity);
     const depth = this.updateCameraAndAtmosphere(this.smoothScrollT, time, scrollVelocity);
     this.materializeNextModel();
     this.env.update(time, dt, this.camera.position, depth);
@@ -590,16 +657,19 @@ export class OceanEngine {
     // Update pointer ray before creature startle/evasion checks
     this.raycaster.setFromCamera(this.pointerActive ? this.pointerNdc : CENTER_NDC, this.camera);
 
+    // Raycaster ignores Object3D.visible. Reuse the active list for hover and clicks.
+    this.hitboxes.length = 0;
     let hoverTargetPos: THREE.Vector3 | null = null;
 
     // Animate visible Three.js 3D creatures + cursor-evasion reaction + hover scale
     for (const pc of this.placedCreatures) {
       const dy = Math.abs(pc.baseY - this.camera.position.y);
       const visible = dy < 46;
-      pc.hitbox.visible = visible;
+      pc.hitbox.visible = visible && !!pc.model;
       if (!pc.model) continue;
       pc.model.group.visible = visible;
       if (visible) {
+        this.hitboxes.push(pc.hitbox);
         let targetFleeX = 0;
         let targetFleeZ = 0;
 
@@ -649,10 +719,11 @@ export class OceanEngine {
     for (const lm of this.placedLandmarks) {
       const dy = Math.abs(lm.baseY - this.camera.position.y);
       const visible = dy < 50;
-      lm.hitbox.visible = visible;
+      lm.hitbox.visible = visible && !!lm.landmark;
       if (!lm.landmark) continue;
       lm.landmark.group.visible = visible;
       if (visible) {
+        this.hitboxes.push(lm.hitbox);
         lm.landmark.animate(time, dt);
         const isHovered = this.hoveredId === lm.item.id;
         const targetHover = isHovered ? 1.05 : 1.0;
@@ -677,7 +748,10 @@ export class OceanEngine {
 
     this.updateHoverRaycast();
 
-    if (time - this.lastTelemetryTime > 0.045) {
+    if (time - this.lastTelemetryTime > 0.045 &&
+        (this.lastProgress !== this.smoothScrollT || this.lastVelocity !== scrollVelocity)) {
+      this.lastProgress = this.smoothScrollT;
+      this.lastVelocity = scrollVelocity;
       this.lastTelemetryTime = time;
       const telemetry = getTelemetryAtDepth(depth);
       this.callbacks.onTelemetry(telemetry, this.smoothScrollT, scrollVelocity);
@@ -692,6 +766,9 @@ export class OceanEngine {
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('click', this.onClick);
+    for (const release of this.releases.values()) release();
+    this.releases.clear();
+    this.releaseScene();
     if (this.envRenderTarget) {
       this.envRenderTarget.dispose();
     }

@@ -1,5 +1,6 @@
+import { Modal, ModalClose } from './Modal';
 import React, { useState } from 'react';
-import { Anchor, ArrowDownRight, CheckCircle2, Eye, Search, Sparkles, X } from 'lucide-react';
+import { Anchor, ArrowDownRight, CheckCircle2, Eye, Search, Sparkles } from 'lucide-react';
 import {
   CREATURES,
   InspectableItem,
@@ -49,21 +50,7 @@ export const CatalogModal: React.FC<CatalogModalProps> = ({
     : baseItems;
 
   return (
-    <div
-      data-ui-interactive="true"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 85,
-        background: 'rgba(2, 7, 16, 0.8)',
-        backdropFilter: 'blur(12px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20,
-      }}
-    >
+    <Modal variant="catalog" label="Deniz canlıları ve tarihi batıklar" onClose={onClose}>
       <div
         className="glass-panel"
         onClick={(e) => e.stopPropagation()}
@@ -97,25 +84,7 @@ export const CatalogModal: React.FC<CatalogModalProps> = ({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Kapat"
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: '50%',
-              border: '1px solid rgba(255,107,74,0.45)',
-              background: 'rgba(5,13,28,0.85)',
-              color: '#F4F8FF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <X size={16} />
-          </button>
+          <ModalClose onClose={onClose} />
         </div>
 
         <div
@@ -367,6 +336,6 @@ export const CatalogModal: React.FC<CatalogModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   depthToScroll,
   getTelemetryAtDepth,
@@ -7,6 +7,7 @@ import {
   TelemetrySnapshot,
   TOTAL_SCROLL_HEIGHT,
 } from './data/oceanData';
+import { loadStoredProgress, STORAGE_KEY, type StoredProgress } from './data/progress';
 import { HoveredItemState, OceanEngine } from './engine/OceanEngine';
 import { OceanSoundEngine } from './engine/SoundEngine';
 import { Preloader } from './components/Preloader';
@@ -15,32 +16,9 @@ import { DepthRulers } from './components/DepthRulers';
 import { WaterlineOverlay } from './components/WaterlineOverlay';
 import { TelemetryHUD } from './components/TelemetryHUD';
 import { StorySections } from './components/StorySections';
-import { CreatureModal } from './components/CreatureModal';
-import { CatalogModal } from './components/CatalogModal';
-import { ExpeditionReportModal } from './components/ExpeditionReportModal';
-
-const STORAGE_KEY = 'abisal-kesif-progress-v1';
-
-interface StoredProgress {
-  visitedZones: string[];
-  discoveredIds: string[];
-  maxDepthReached: number;
-}
-
-function loadStoredProgress(): StoredProgress {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { visitedZones: [], discoveredIds: [], maxDepthReached: 0 };
-    const parsed = JSON.parse(raw) as Partial<StoredProgress>;
-    return {
-      visitedZones: Array.isArray(parsed.visitedZones) ? parsed.visitedZones : [],
-      discoveredIds: Array.isArray(parsed.discoveredIds) ? parsed.discoveredIds : [],
-      maxDepthReached: typeof parsed.maxDepthReached === 'number' ? parsed.maxDepthReached : 0,
-    };
-  } catch {
-    return { visitedZones: [], discoveredIds: [], maxDepthReached: 0 };
-  }
-}
+const CreatureModal = lazy(() => import('./components/CreatureModal').then(m => ({ default: m.CreatureModal })));
+const CatalogModal = lazy(() => import('./components/CatalogModal').then(m => ({ default: m.CatalogModal })));
+const ExpeditionReportModal = lazy(() => import('./components/ExpeditionReportModal').then(m => ({ default: m.ExpeditionReportModal })));
 
 export function App() {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -53,31 +31,54 @@ export function App() {
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(() => getTelemetryAtDepth(-40));
   const [hoveredItem, setHoveredItem] = useState<HoveredItemState | null>(null);
   const [selectedItem, setSelectedItem] = useState<InspectableItem | null>(null);
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  // Mount on first use, then preserve the catalog search and filters.
+  const [catalogOpen, setCatalogOpen] = useState<boolean>();
   const [reportOpen, setReportOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [webglAvailable, setWebglAvailable] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
 
   const [progress, setProgress] = useState<StoredProgress>(() => loadStoredProgress());
 
-  useEffect(() => {
+  const pendingSave = useRef<StoredProgress | null>(null);
+  const saveTimer = useRef<number | undefined>(undefined);
+  const flushProgress = useCallback(() => {
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = undefined;
+    if (!pendingSave.current) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pendingSave.current));
+      pendingSave.current = null;
     } catch {
-      // Ignore storage quota / private mode failures
+      // Storage may be unavailable in private mode.
     }
-  }, [progress]);
+  }, []);
+
+  useEffect(() => {
+    pendingSave.current = progress;
+    saveTimer.current ??= window.setTimeout(flushProgress, 750);
+  }, [progress, flushProgress]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) flushProgress();
+    };
+    window.addEventListener('pagehide', flushProgress);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushProgress);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushProgress();
+    };
+  }, [flushProgress]);
 
   const recordDiscovery = useCallback((item: InspectableItem) => {
     setSelectedItem(item);
     setProgress((prev) => {
-      const hasItem = prev.discoveredIds.includes(item.id);
-      const hasZone = prev.visitedZones.includes(item.zoneId);
-      if (hasItem && hasZone) return prev;
+      if (prev.discoveredIds.includes(item.id)) return prev;
       return {
         ...prev,
-        discoveredIds: hasItem ? prev.discoveredIds : [...prev.discoveredIds, item.id],
-        visitedZones: hasZone ? prev.visitedZones : [...prev.visitedZones, item.zoneId],
+        discoveredIds: [...prev.discoveredIds, item.id],
       };
     });
   }, []);
@@ -120,7 +121,9 @@ export function App() {
         onSelectItem: (item) => recordDiscovery(item),
       });
       engineRef.current = engine;
-    } catch {
+      setWebglAvailable(true);
+    } catch (error) {
+      console.error('[OceanEngine] WebGL başlatılamadı.', error);
       setWebglError(
         '3B WebGL grafik motoru bu tarayıcıda başlatılamadı. Katalog ve Belgesel modunda tüm canlıları ve tarihi batıkları incelemeye devam edebilirsiniz.'
       );
@@ -129,11 +132,19 @@ export function App() {
 
     const onContextLost = (ev: Event) => {
       ev.preventDefault();
+      console.warn('[OceanEngine] WebGL bağlamı kaybedildi.', (ev as WebGLContextEvent).statusMessage);
+      setWebglAvailable(false);
       setWebglError(
         'WebGL grafik bağlamı geçici olarak kesildi. Sayfayı yenileyebilir veya Katalog modunda keşfe devam edebilirsiniz.'
       );
     };
+    const onContextRestored = () => {
+      if (!engine) return;
+      setWebglAvailable(true);
+      setWebglError(null);
+    };
     const canvasEl = host.querySelector('canvas');
+    canvasEl?.addEventListener('webglcontextrestored', onContextRestored);
     canvasEl?.addEventListener('webglcontextlost', onContextLost);
 
     const handleScroll = () => {
@@ -148,10 +159,15 @@ export function App() {
     return () => {
       window.removeEventListener('scroll', handleScroll);
       canvasEl?.removeEventListener('webglcontextlost', onContextLost);
+      canvasEl?.removeEventListener('webglcontextrestored', onContextRestored);
       engine?.dispose();
       sound.dispose();
     };
   }, [recordDiscovery]);
+
+  useEffect(() => {
+    engineRef.current?.setPaused(!!selectedItem || !!catalogOpen || reportOpen);
+  }, [selectedItem, catalogOpen, reportOpen]);
 
   const scrollToNormalized = useCallback((t: number) => {
     const maxScroll = Math.max(1, TOTAL_SCROLL_HEIGHT - window.innerHeight);
@@ -187,8 +203,9 @@ export function App() {
   const handleToggleSound = useCallback(() => {
     if (!soundRef.current) return;
     const active = soundRef.current.toggle();
+    if (active) soundRef.current.update(telemetry.depthMeters, 0);
     setSoundEnabled(active);
-  }, []);
+  }, [telemetry.depthMeters]);
 
   return (
     <div style={{ position: 'relative', minHeight: '100vh' }}>
@@ -289,33 +306,47 @@ export function App() {
         onReturnToSurface={() => scrollToNormalized(0)}
       />
 
-      <CreatureModal
-        item={selectedItem}
-        onClose={() => setSelectedItem(null)}
-        onDiveToItem={handleDiveToItem}
-      />
+      {selectedItem && (
+        <Suspense fallback={null}>
+          <CreatureModal
+            key={selectedItem.id}
+            webglAvailable={webglAvailable}
+            item={selectedItem}
+            onClose={() => setSelectedItem(null)}
+            onDiveToItem={handleDiveToItem}
+          />
+        </Suspense>
+      )}
 
-      <CatalogModal
-        open={catalogOpen}
-        onClose={() => setCatalogOpen(false)}
-        discoveredIds={progress.discoveredIds}
-        onInspectItem={(item) => {
-          setCatalogOpen(false);
-          recordDiscovery(item);
-        }}
-        onDiveToItem={handleDiveToItem}
-      />
+      {catalogOpen !== undefined && (
+        <Suspense fallback={null}>
+          <CatalogModal
+            open={catalogOpen}
+            onClose={() => setCatalogOpen(false)}
+            discoveredIds={progress.discoveredIds}
+            onInspectItem={(item) => {
+              setCatalogOpen(false);
+              recordDiscovery(item);
+            }}
+            onDiveToItem={handleDiveToItem}
+          />
+        </Suspense>
+      )}
 
-      <ExpeditionReportModal
-        open={reportOpen}
-        onClose={() => setReportOpen(false)}
-        visitedZones={progress.visitedZones}
-        discoveredIds={progress.discoveredIds}
-        maxDepthReached={progress.maxDepthReached}
-        onDiveToZone={handleDiveToZone}
-        onInspectItem={(item) => recordDiscovery(item)}
-        onResetProgress={handleResetProgress}
-      />
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <ExpeditionReportModal
+            open={reportOpen}
+            onClose={() => setReportOpen(false)}
+            visitedZones={progress.visitedZones}
+            discoveredIds={progress.discoveredIds}
+            maxDepthReached={progress.maxDepthReached}
+            onDiveToZone={handleDiveToZone}
+            onInspectItem={(item) => recordDiscovery(item)}
+            onResetProgress={handleResetProgress}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
