@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { retainResources } from './resources';
 import { createRusticleTexture, createSeabedTexture } from './textures';
 
 // Soft axial falloff and a grazing-angle fade remove the hard shell of the lamp.
@@ -35,6 +38,7 @@ function erode(geometry: THREE.BufferGeometry) {
 export interface AnimatedLandmark {
   group: THREE.Group;
   animate: (time: number, dt: number) => void;
+  upgrade?: (isActive: () => boolean) => Promise<(() => void) | undefined>;
 }
 
 /**
@@ -282,6 +286,7 @@ function createTitanicWreck(): AnimatedLandmark {
   }
   shipBody.add(fringes);
   group.add(shipBody);
+  const original = new THREE.Box3().setFromObject(shipBody);
 
   // 3. Hovering Autonomous Explorer ROV shining searchlights onto Titanic's prow!
   const rovPivot = new THREE.Group();
@@ -333,6 +338,42 @@ function createTitanicWreck(): AnimatedLandmark {
 
   return {
     group,
+    async upgrade(isActive) {
+      const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+        .loadAsync(`${import.meta.env.BASE_URL}landmarks/titanic.glb`);
+      const release = retainResources(scene);
+      if (!isActive()) {
+        release();
+        return;
+      }
+      const bounds = new THREE.Box3().setFromObject(scene);
+      const length = bounds.max.x - bounds.min.x;
+      if (!Number.isFinite(length) || length <= 0) {
+        release();
+        return;
+      }
+      const scale = (original.max.x - original.min.x) / length;
+      scene.scale.setScalar(scale);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const target = original.getCenter(new THREE.Vector3());
+      scene.position.set(target.x - center.x * scale, original.min.y - bounds.min.y * scale,
+        target.z - center.z * scale);
+      const rustTint = new THREE.Color('#8c624a');
+      const treated = new Set<THREE.MeshStandardMaterial>();
+      scene.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return;
+        for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+          if (!(material instanceof THREE.MeshStandardMaterial) || treated.has(material)) continue;
+          treated.add(material);
+          material.color.multiply(rustTint);
+          material.roughness = Math.max(material.roughness, 0.82);
+        }
+      });
+      scene.name = 'Titanic Wreck (Remake)';
+      shipBody.visible = false;
+      group.add(scene);
+      return release;
+    },
     animate: (t) => {
       rovPivot.position.y = 2.45 + Math.sin(t * 1.4) * 0.16;
       rovPivot.position.x = 5.8 + Math.cos(t * 0.8) * 0.2;

@@ -125,6 +125,10 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
     };
     let maxRadius = Math.max(18, radius * 2);
     let releaseImportedModel: (() => void) | undefined;
+    void landmarkInst?.upgrade?.(() => !disposed).then(releaseModel => {
+      if (disposed) releaseModel?.();
+      else releaseImportedModel = releaseModel;
+    }).catch(error => console.warn('Titanic modeli yüklenemedi', error));
     if (!isLandmark && creatureId === 'viperfish') {
       void loadDiveModel(creatureId)?.then(({ model, dispose }) => {
         if (disposed) {

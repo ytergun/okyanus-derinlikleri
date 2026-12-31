@@ -93,3 +93,7 @@ Final tesliminde bir arkadaşınızdan iki derinlik senaryosundan birini ve gör
 ### Sloane engerek balığı
 
 [World Fish GLB](https://huggingface.co/datasets/codepawl/world-fish-glb/tree/main/objects/chauliodus_sloani) veri kümesindeki *Chauliodus sloani* modeli CodePawl tarafından @nachat_dayo'nun fish-kit yöntemiyle hazırlanmıştır ve [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) kapsamında kullanılır. Web sürümü 142.744 bayttır. Model dalış sahnesi ve katalog önizlemesi için ölçeklendirildi.
+
+### RMS Titanic batığı
+
+[Titanic Wreck (Remake)](https://sketchfab.com/3d-models/titanic-wreck-remake-b5417115d9824cfb8281f565bd3bd5e2), Alambrito Delgado B] ve kaynak model katkısı için Vehicle Boy. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Model web için sıkıştırıldı ve dalış sahnesine göre ölçeklendirildi.

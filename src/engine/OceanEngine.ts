@@ -685,6 +685,19 @@ export class OceanEngine {
       this.releases.set(built.group, retainResources(built.group));
       this.scene.add(built.group);
       bestLandmark.landmark = built;
+      void built.upgrade?.(() => this.releases.has(built.group)).then(release => {
+        if (!release) return;
+        const originalRelease = this.releases.get(built.group);
+        if (!originalRelease) {
+          release();
+          return;
+        }
+        this.releases.set(built.group, () => {
+          release();
+          originalRelease();
+        });
+        this.warmShaders(built.group);
+      }).catch(error => console.warn('Titanic modeli yüklenemedi', error));
       const lights = bestLandmark.lights;
       built.group.traverse(obj => {
         if (obj instanceof THREE.SpotLight || obj instanceof THREE.PointLight) {
