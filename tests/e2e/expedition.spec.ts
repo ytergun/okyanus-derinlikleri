@@ -19,7 +19,10 @@ test('small phone catalog and model controls remain usable', async ({browser}) =
   await dialog.getByRole('textbox').fill('kaplumba');
   await expect(dialog.locator('img').first()).toBeInViewport();
   await dialog.getByRole('button',{name:'İNCELE',exact:true}).tap();
-  await expect(dialog.locator('canvas')).toBeVisible({timeout:15000});
+  await expect(dialog.getByTitle(/Sketchfab 3B model/)).toHaveAttribute(
+    'src', /sketchfab\.com\/models\/442800e6cfe0447ba51327f863c45d7e\/embed/
+  );
+  await expect(dialog.getByRole('link', {name: 'CC BY 4.0'})).toBeVisible();
   const photo=dialog.getByRole('button',{name:'BELGESEL FOTOĞRAFI'});
   const close=dialog.getByRole('button',{name:'Kapat'});
   const a=await photo.boundingBox(), b=await close.boundingBox();

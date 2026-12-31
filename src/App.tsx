@@ -301,6 +301,38 @@ export function App() {
         </div>
       )}
 
+      {engineReady && webglAvailable && telemetry.depthMeters < 0 && (
+        <aside className="ship-helm" data-ui-interactive="true" aria-label="Gemi kumandası">
+          <span>WASD ile sür</span>
+          <div className="ship-helm-buttons">
+            {([
+              ['KeyA', '←', 'İskeleye dön'],
+              ['KeyW', '↑', 'İleri'],
+              ['KeyS', '↓', 'Geri'],
+              ['KeyD', '→', 'Sancağa dön'],
+            ] as const).map(([key, arrow, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-label={label}
+                onPointerDown={event => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  engineRef.current?.helm(key, true);
+                }}
+                onPointerUp={() => engineRef.current?.helm(key, false)}
+                onPointerCancel={() => engineRef.current?.helm(key, false)}
+                onLostPointerCapture={() => engineRef.current?.helm(key, false)}
+                onKeyDown={event => {
+                  if (event.key === ' ' || event.key === 'Enter') engineRef.current?.helm(key, true);
+                }}
+                onKeyUp={() => engineRef.current?.helm(key, false)}
+                onBlur={() => engineRef.current?.helm(key, false)}
+              >{arrow}</button>
+            ))}
+          </div>
+        </aside>
+      )}
+
       <StorySections
         scrollProgress={scrollProgress}
         onStartDive={() => scrollToNormalized(0.21)}

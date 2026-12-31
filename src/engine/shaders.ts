@@ -17,6 +17,8 @@ export function createOceanSurfaceMaterial(waterNormalMap: THREE.Texture): THREE
       uNormalMap: { value: waterNormalMap },
       uShipPos: { value: new THREE.Vector3(7.4, 0, -4.4) },
       uShipYaw: { value: 0 },
+      uShipSpeed: { value: 0 },
+      uWakeTrail: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, -100, 0)) },
       uHull: { value: new THREE.Vector2() },
       uHullSlope: { value: new THREE.Vector2() },
       uSwell: { value: null },
@@ -38,6 +40,7 @@ export function createOceanSurfaceMaterial(waterNormalMap: THREE.Texture): THREE
       uniform vec2 uHull;
       uniform vec2 uHullSlope;
       uniform float uShipYaw;
+      uniform float uShipSpeed;
       uniform highp sampler3D uSwell;
       uniform bool uSwellReady;
       const float spacing = ${SWELL.span.toFixed(1)} / ${SWELL.size.toFixed(1)};
@@ -120,6 +123,19 @@ ${wavesToGLSL()}
           disp.y = mix(disp.y, uShipPos.y + dot(offset, uHullSlope), contact);
           tangent.y = mix(tangent.y, dot(tangent.xz, uHullSlope), contact);
           binormal.y = mix(binormal.y, dot(binormal.xz, uHullSlope), contact);
+
+          // The bow raises a ridge that opens to either side of the moving hull.
+          float aftOfBow = uHull.x - local.x;
+          float travel = clamp(uShipSpeed / 4.2, 0.0, 1.0);
+          float ridgePosition = abs(local.y) - 0.36 * max(0.0, aftOfBow);
+          float ridge = 0.27 * travel * smoothstep(-1.4, 0.8, aftOfBow)
+                      * exp(-max(aftOfBow, 0.0) * 0.14 - ridgePosition * ridgePosition * 2.7);
+          vec2 localSlope = -5.4 * ridgePosition * ridge
+                          * vec2(0.36 * step(0.0, aftOfBow), sign(local.y));
+          vec2 worldSlope = mat2(c, -s, s, c) * localSlope;
+          disp.y += ridge;
+          tangent.y += dot(tangent.xz, worldSlope);
+          binormal.y += dot(binormal.xz, worldSlope);
         }
         for (int i = 0; i < 12; i++) {
           vec4 rInfo = uRipples[i];
@@ -168,6 +184,8 @@ ${wavesToGLSL()}
       varying float vWaveHeight;
       varying float vCrestFactor;
       varying float vRippleFoam;
+      uniform float uShipSpeed;
+      uniform vec4 uWakeTrail[24];
 
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
@@ -261,7 +279,21 @@ ${wavesToGLSL()}
           float bow = uHull.x - localShip.x;
           float bowWave = exp(-abs(abs(localShip.y) - 0.31 * bow) * 3.0)
                         * smoothstep(-0.2, 1.5, bow) * exp(-abs(bow) * 0.16);
-          float shipFoam = uFerryReady ? hullFoam * 0.95 + (wake + bowWave) * foamNoise * 1.42 : 0.0;
+          float trail = 0.0;
+          if (uFerryReady && dist < 85.0 && dot(shipRel, shipRel) < 38.0 * 38.0) {
+            for (int i = 0; i < 24; i++) {
+              vec4 stamp = uWakeTrail[i];
+              float age = uTime - stamp.z;
+              if (age > 5.5 || stamp.w <= 0.0) continue;
+              float width = 0.72 + age * 0.38;
+              float d = length(vWorldPos.xz - stamp.xy) / width;
+              float foam = 1.0 - smoothstep(0.44, 1.05, d);
+              trail = max(trail, foam * (1.0 - age / 5.5) * sqrt(stamp.w));
+            }
+          }
+          float shipFoam = uFerryReady ?
+            hullFoam * 0.62 + (wake * 0.26 + bowWave) * foamNoise * min(1.5, uShipSpeed) +
+            trail * smoothstep(0.21, 0.74, foamNoise) * 1.4 : 0.0;
           float totalFoam = clamp(crestFoam * 0.54 + shipFoam + vRippleFoam * smoothstep(0.18, 0.87, foamNoise) * 0.52, 0.0, 1.0);
 
           vec4 projected = uReflectView * vec4(vWorldPos.x, 0.0, vWorldPos.z, 1.0);

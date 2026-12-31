@@ -6,6 +6,9 @@ import type { HeightSampler } from './waves';
 export interface RealisticVessel {
   group: THREE.Group;
   spray: THREE.Points;
+  speed: number;
+  heading: number;
+  drive: (throttle: number, steer: number) => void;
   hitbox: THREE.Mesh;
   update: (time: number, dt: number) => void;
   applyImpulse: (strength: number) => void;
@@ -18,7 +21,11 @@ export interface RealisticSeabirds {
 }
 
 export function createEuropa(sampleWaveHeight: HeightSampler): RealisticVessel {
-  const { x: boatX, z: boatZ, yaw, length, beam } = HULL;
+  const { length, beam } = HULL;
+  let { x: boatX, z: boatZ, yaw } = HULL;
+  let throttle = 0;
+  let steer = 0;
+  let speed = 0;
   const group = new THREE.Group();
   const hitbox = new THREE.Mesh(
     new THREE.BoxGeometry(length * 0.96, 3.7, beam),
@@ -76,19 +83,14 @@ export function createEuropa(sampleWaveHeight: HeightSampler): RealisticVessel {
     }
   };
 
-  const cosYaw = Math.cos(yaw);
-  const sinYaw = Math.sin(yaw);
+  let cosYaw = Math.cos(yaw);
+  let sinYaw = Math.sin(yaw);
   const localToWorldXZ = (lx: number, lz: number) => ({
     wx: boatX + lx * cosYaw + lz * sinYaw,
     wz: boatZ - lx * sinYaw + lz * cosYaw,
   });
 
   const halfBase = length * 0.435;
-  const bowSample = localToWorldXZ(halfBase, 0);
-  const sternSample = localToWorldXZ(-halfBase, 0);
-  const portSample = localToWorldXZ(0, beam * 0.5);
-  const stbdSample = localToWorldXZ(0, -beam * 0.5);
-
   // Physics state (spring-damper per DOF)
   let heave = sampleWaveHeight(boatX, boatZ, 0);
   let heaveVel = 0;
@@ -105,6 +107,12 @@ export function createEuropa(sampleWaveHeight: HeightSampler): RealisticVessel {
   return {
     group,
     spray,
+    get speed() { return speed; },
+    get heading() { return yaw; },
+    drive: (power, rudder) => {
+      throttle = power;
+      steer = rudder;
+    },
     hitbox,
     burstSpray,
     applyImpulse: (strength: number) => {
@@ -123,6 +131,16 @@ export function createEuropa(sampleWaveHeight: HeightSampler): RealisticVessel {
     update: (time: number, rawDt: number) => {
       const dt = Math.min(Math.max(rawDt, 0.001), 1 / 30);
 
+      speed = THREE.MathUtils.damp(speed, throttle >= 0 ? throttle * 4.2 : throttle * 1.9, 1.6, dt);
+      yaw -= steer * 0.69 * THREE.MathUtils.clamp(speed / 2.2, -0.65, 1) * dt;
+      cosYaw = Math.cos(yaw);
+      sinYaw = Math.sin(yaw);
+      boatX += cosYaw * speed * dt;
+      boatZ -= sinYaw * speed * dt;
+      const bowSample = localToWorldXZ(halfBase, 0);
+      const sternSample = localToWorldXZ(-halfBase, 0);
+      const portSample = localToWorldXZ(0, beam * 0.5);
+      const stbdSample = localToWorldXZ(0, -beam * 0.5);
       const hBow = sampleWaveHeight(bowSample.wx, bowSample.wz, time);
       const hStern = sampleWaveHeight(sternSample.wx, sternSample.wz, time);
       const hPlusZ = sampleWaveHeight(portSample.wx, portSample.wz, time);
@@ -149,7 +167,7 @@ export function createEuropa(sampleWaveHeight: HeightSampler): RealisticVessel {
       const bowY = heave + Math.sin(pitch) * halfBase;
       const bowVel = (bowY - prevBowY) / dt;
       prevBowY = bowY;
-      if (bowSprayCooldown <= 0 && bowVel < -0.22 && bowY < hBow + 0.15) {
+      if (bowSprayCooldown <= 0 && (speed > 1.4 || (bowVel < -0.22 && bowY < hBow + 0.15))) {
         bowSprayCooldown = 0.35;
         for (let i = 0; i < 18; i++) {
           const ang = (Math.random() - 0.5) * Math.PI;

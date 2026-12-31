@@ -112,6 +112,10 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
     surfaceGroup.add(f.group);
   }
 
+  const wakeTrail = oceanMaterial.uniforms.uWakeTrail.value as THREE.Vector4[];
+  let nextWake = 0;
+  let wakeTime = 0;
+  const stern = new THREE.Vector3();
   let currentTime = 0;
   let nextRippleIdx = 0;
   const addRipple = (x: number, z: number, strength: number) => {
@@ -289,6 +293,21 @@ export function createOceanEnvironment(scene: THREE.Scene): OceanEnvironment {
         oceanMaterial.uniforms.uTime.value = time;
         oceanMaterial.uniforms.uCamPos.value.copy(camPos);
         boat.update(time, dt);
+        oceanMaterial.uniforms.uShipYaw.value = boat.heading;
+        oceanMaterial.uniforms.uShipSpeed.value = Math.abs(boat.speed);
+        const surfaceBlend = THREE.MathUtils.clamp(-depthMeters / 40, 0, 1);
+        oceanMesh.position.set(
+          (boat.group.position.x - HULL.x) * surfaceBlend,
+          0,
+          (boat.group.position.z - HULL.z) * surfaceBlend + 5
+        );
+        if (ferry && boat.speed > 0.5 && time - wakeTime > 0.24) {
+          wakeTime = time;
+          stern.set(-HULL.length * 0.52, 0, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, boat.heading);
+          stern.add(boat.group.position);
+          wakeTrail[nextWake].set(stern.x, stern.z, time, boat.speed / 4.2);
+          nextWake = (nextWake + 1) % wakeTrail.length;
+        }
         deckNormal.set(0, 1, 0).applyQuaternion(boat.group.quaternion);
         oceanMaterial.uniforms.uHullSlope.value.set(
           -deckNormal.x / deckNormal.y, -deckNormal.z / deckNormal.y

@@ -13,11 +13,12 @@ import {
   TelemetrySnapshot,
 } from '../data/oceanData';
 import { createOceanEnvironment, OceanEnvironment } from './environment';
-import { BubbleAndParticleSystem } from './BubbleSystem';
+import { MarineSnow } from './MarineSnow';
 import { AnimatedLandmark, createLandmarkModel } from './landmarks';
 import { createCreatureModel, ProceduralCreature } from './procedural/species';
 import { createSkyDomeMaterial } from './shaders';
 import { intersectSurface } from './waves';
+import { HULL } from './europa';
 
 const SUN_SURFACE_COLOR = new THREE.Color('#fff4e8');
 const SUN_DEEP_COLOR = new THREE.Color('#5fb4d6');
@@ -26,7 +27,7 @@ const HEMI_DEEP_COLOR = new THREE.Color('#2a6f9a');
 const CENTER_NDC = new THREE.Vector2(0, 0);
 const _closestPt = new THREE.Vector3();
 const _hitPlane = new THREE.Vector3();
-const _burstPos = new THREE.Vector3();
+
 
 export interface HoveredItemState {
   item: InspectableItem;
@@ -140,7 +141,7 @@ export class OceanEngine {
   private optics: DiveOptics;
   private camera: THREE.PerspectiveCamera;
   private env: OceanEnvironment;
-  private bubbles: BubbleAndParticleSystem;
+  private marineSnow: MarineSnow;
   private placedCreatures: PlacedCreature3D[] = [];
   private placedLandmarks: PlacedLandmark3D[] = [];
   private hitboxes: THREE.Mesh[] = [];
@@ -254,7 +255,7 @@ export class OceanEngine {
     this.scene.add(this.hoverLight);
 
     this.env = createOceanEnvironment(this.scene);
-    this.bubbles = new BubbleAndParticleSystem(this.scene);
+    this.marineSnow = new MarineSnow(this.scene);
 
     // 1. Register all 18 procedural Three.js living creatures (built lazily per frame so startup never freezes)
     const sphereHitGeo = new THREE.SphereGeometry(2.15, 8, 8);
@@ -341,11 +342,39 @@ export class OceanEngine {
     pmrem.dispose();
   }
 
+  private helmKeys = new Set<string>();
+  private helmTouch = new Set<string>();
+
+  public helm(key: string, pressed: boolean) {
+    if (pressed) this.helmTouch.add(key);
+    else this.helmTouch.delete(key);
+  }
+
+  private onHelmKey = (event: KeyboardEvent) => {
+    const key = event.code;
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(key)) return;
+    if (event.type === 'keyup') {
+      this.helmKeys.delete(key);
+    } else if (!this.paused && this.currentDepth < 0 && !event.ctrlKey && !event.metaKey &&
+      !(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) {
+      event.preventDefault();
+      this.helmKeys.add(key);
+    }
+  };
+
+  private clearHelm = () => {
+    this.helmKeys.clear();
+    this.helmTouch.clear();
+  };
+
   public setScrollProgress(t: number) {
     this.targetScrollT = Math.max(0, Math.min(1, t));
   }
 
   private bindEvents() {
+    window.addEventListener('keydown', this.onHelmKey);
+    window.addEventListener('keyup', this.onHelmKey);
+    window.addEventListener('blur', this.clearHelm);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('click', this.onClick);
@@ -355,6 +384,7 @@ export class OceanEngine {
     if (this.disposed || this.paused === paused) return;
     this.paused = paused;
     if (paused) {
+      this.clearHelm();
       cancelAnimationFrame(this.animFrameId);
     } else {
       // Rebase the clock without advancing the simulation during the pause.
@@ -433,9 +463,7 @@ export class OceanEngine {
       if (intersectSurface(this.raycaster.ray, this.clock.elapsedTime, 68, _hitPlane, this.env.heightAt)) {
         this.env.splashAt(_hitPlane.x, _hitPlane.z);
       }
-    } else if (this.currentDepth > 0) {
-      _burstPos.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, 8);
-      this.bubbles.burstAt(_burstPos, 26);
+
     }
   };
 
@@ -449,17 +477,19 @@ export class OceanEngine {
     const surfaceBlend = depth < 0 ? Math.min(1, Math.max(0, -depth / 40)) : 0;
     const portrait = this.container.clientWidth <= 768 && this.container.clientHeight > 440 ? 1 : 0;
     const offset = portrait * surfaceBlend * 6.94;
-    const camX = offset + this.parallaxSmooth.x * 0.76 + Math.sin(time * 0.32) * 0.22;
-    const waveBob = depth < 0 ? this.env.heightAt(camX, 6, time) * 0.35 * surfaceBlend : 0;
+    const followX = (this.env.boat.group.position.x - HULL.x) * surfaceBlend;
+    const followZ = (this.env.boat.group.position.z - HULL.z) * surfaceBlend;
+    const camX = followX + offset + this.parallaxSmooth.x * 0.76 + Math.sin(time * 0.32) * 0.22;
+    const waveBob = depth < 0 ? this.env.heightAt(camX, 6 + followZ, time) * 0.35 * surfaceBlend : 0;
     const camY = worldY + waveBob;
     const surfaceZ = Math.max(16.5, (36.8 - 20 * portrait) / this.camera.aspect - 5.5);
-    const camZ = THREE.MathUtils.lerp(13.8 + portrait * 6, surfaceZ, surfaceBlend);
+    const camZ = followZ + THREE.MathUtils.lerp(13.8 + portrait * 6, surfaceZ, surfaceBlend);
 
     const currentSway =
       depth > 0 ? Math.sin(time * 0.27) * 0.35 * THREE.MathUtils.clamp(depth / 50, 0, 1) : 0;
-    const lookX = offset + this.parallaxSmooth.x * 0.42 + currentSway;
+    const lookX = followX + offset + this.parallaxSmooth.x * 0.42 + currentSway;
     const lookY = THREE.MathUtils.lerp(worldY - 0.5, 1.65 + portrait * THREE.MathUtils.clamp(10.7 - 10 * this.camera.aspect, 3.1, 6.3), surfaceBlend);
-    const lookZ = THREE.MathUtils.lerp(-3.5, -8.5, surfaceBlend);
+    const lookZ = followZ + THREE.MathUtils.lerp(-3.5, -8.5, surfaceBlend);
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(lookX, lookY, lookZ);
@@ -750,8 +780,11 @@ export class OceanEngine {
     this.adjustResolution(dt, scrollVelocity);
     const depth = this.updateCameraAndAtmosphere(this.smoothScrollT, time, scrollVelocity);
     this.materializeNextModel();
+    if (depth >= 0) this.clearHelm();
+    const held = (key: string) => Number(this.helmKeys.has(key) || this.helmTouch.has(key));
+    this.env.boat.drive(held('KeyW') - held('KeyS'), held('KeyD') - held('KeyA'));
     this.env.update(time, dt, this.camera.position, depth);
-    this.bubbles.update(time, dt, this.camera.position, depth, scrollVelocity);
+    this.marineSnow.update(time, dt, this.camera.position, depth);
 
     // Update pointer ray before creature startle/evasion checks
     this.raycaster.setFromCamera(this.pointerActive ? this.pointerNdc : CENTER_NDC, this.camera);
@@ -868,6 +901,9 @@ export class OceanEngine {
     this.disposed = true;
     if (this.preloadTask !== null) window.cancelIdleCallback(this.preloadTask);
     cancelAnimationFrame(this.animFrameId);
+    window.removeEventListener('keydown', this.onHelmKey);
+    window.removeEventListener('keyup', this.onHelmKey);
+    window.removeEventListener('blur', this.clearHelm);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('click', this.onClick);

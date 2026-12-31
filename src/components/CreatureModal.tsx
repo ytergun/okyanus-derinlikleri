@@ -3,6 +3,7 @@ import React, { useCallback, useState } from 'react';
 import { Anchor, ArrowDownRight, Box, Camera, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import { InspectableItem, MAX_OCEAN_DEPTH, OCEAN_ZONES } from '../data/oceanData';
 import { CreaturePreviewCanvas } from './CreaturePreviewCanvas';
+import { sketchfabModels } from '../data/sketchfabModels';
 
 interface CreatureModalProps {
   webglAvailable: boolean;
@@ -22,6 +23,7 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
   );
   const [previewFailed, setPreviewFailed] = useState(false);
   const onPreviewFailure = useCallback(() => setPreviewFailed(true), []);
+  const sketchfab = item && item.kind !== 'landmark' ? sketchfabModels[item.id] : undefined;
   const canPreview = webglAvailable && !previewFailed;
   const viewMode = canPreview ? preferredMode : 'photo';
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50 });
@@ -121,7 +123,23 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
             </button>
           </div>
 
-          {viewMode === '3d' ? (
+          {viewMode === '3d' && sketchfab ? (
+            <>
+              <iframe
+                className="sketchfab-viewer"
+                title={`${item.name} – Sketchfab 3B model`}
+                src={`https://sketchfab.com/models/${sketchfab.uid}/embed`}
+                allow="fullscreen"
+                allowFullScreen
+              />
+              <p className="sketchfab-credit">
+                <a href={`https://sketchfab.com/3d-models/${sketchfab.slug}-${sketchfab.uid}`}
+                  target="_blank" rel="noreferrer">{sketchfab.author} · Sketchfab</a>
+                {' · '}
+                <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+              </p>
+            </>
+          ) : viewMode === '3d' ? (
             <>
               <div style={{ flex: 1, minHeight: 330, position: 'relative' }}>
                 <CreaturePreviewCanvas
