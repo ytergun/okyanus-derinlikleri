@@ -136,7 +136,10 @@ export const CreatureModal: React.FC<CreatureModalProps> = ({
                 <a href={`https://sketchfab.com/3d-models/${sketchfab.slug}-${sketchfab.uid}`}
                   target="_blank" rel="noreferrer">{sketchfab.author} · Sketchfab</a>
                 {' · '}
-                <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+                <a href={sketchfab.nonCommercial
+                  ? 'https://creativecommons.org/licenses/by-nc/4.0/'
+                  : 'https://creativecommons.org/licenses/by/4.0/'}
+                  target="_blank" rel="noreferrer">{sketchfab.nonCommercial ? 'CC BY-NC 4.0' : 'CC BY 4.0'}</a>
               </p>
             </>
           ) : viewMode === '3d' ? (

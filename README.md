@@ -1,6 +1,6 @@
 # ABİSAL KEŞİF — 3B Okyanus Derinlikleri Araştırma Platformu
 
-**BİLP2135 Web II Final Projesi** kapsamında geliştirilen, kullanıcıların okyanus yüzeyinden (`0 m`) Mariana Çukuru'nun en derin noktasına (`10.935 m — Challenger Deep`) kadar 5 okyanus kuşağını, 18 prosedürel 3B deniz canlısını ve 3 tarihi batığı/aracı etkileşimli olarak keşfedip kendi **Dalış Keşif Raporunu** oluşturabildiği 3B web uygulamasıdır.
+**BİLP2135 Web II Final Projesi** kapsamında geliştirilen, kullanıcıların okyanus yüzeyinden (`0 m`) Mariana Çukuru'nun en derin noktasına (`10.935 m — Challenger Deep`) kadar 5 okyanus kuşağını, 18 etkileşimli 3B deniz canlısını ve 3 tarihi batığı/aracı etkileşimli olarak keşfedip kendi **Dalış Keşif Raporunu** oluşturabildiği 3B web uygulamasıdır.
 
 - **Canlı Uygulama Bağlantısı:** https://ytergun.github.io/okyanus-derinlikleri/
 - **3B Canlı Galerisi (18 Tür):** https://ytergun.github.io/okyanus-derinlikleri/?galeri
@@ -67,7 +67,7 @@ Bu projede Three.js prosedürel 3B canlı geometrilerinin, GLSL dalga/su altı g
 
 ### Serbest dalış sahnesindeki canlı modelleri
 
-Aşağıdaki Sketchfab modelleri [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla kullanılır. Modeller web için optimize edildi, sahneye göre ölçeklendi ve yönlendirildi. Deniz kaplumbağası ile dev kalamarın geometrisi sadeleştirildi. Fener balığının malzemesi glTF metalik/pürüzlülük biçimine dönüştürüldü. İspermeçet balinasının kaynak dosyasındaki su yüzeyi sahneye alınmadı.
+Aşağıdaki Sketchfab modelleri aksi belirtilmedikçe [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla kullanılır. Modeller web için optimize edildi, sahneye göre ölçeklendi ve yönlendirildi. Deniz kaplumbağası ile dev kalamarın geometrisi sadeleştirildi. Fener balığının malzemesi glTF metalik/pürüzlülük biçimine dönüştürüldü. İspermeçet balinasının kaynak dosyasındaki su yüzeyi sahneye alınmadı.
 
 - [sea turtle](https://sketchfab.com/3d-models/sea-turtle-442800e6cfe0447ba51327f863c45d7e) — C.J..Goldman
 - [great white shark](https://sketchfab.com/3d-models/great-white-shark-bf81b64f0121443da38112f706b7356f) — Sealife Fan 3
@@ -76,3 +76,16 @@ Aşağıdaki Sketchfab modelleri [CC BY 4.0](https://creativecommons.org/license
 - [angler fish](https://sketchfab.com/3d-models/angler-fish-ffd60be88abc41309ed5071ecfadd4c2) — all of life
 - [vampire squid](https://sketchfab.com/3d-models/vampire-squid-4a19c53d3f8b43af884299caab48fe9d) — Razan Negm, Vanessa Celine ve Maria Drăgan
 - [opisthoteuthidae dumbo octopus](https://sketchfab.com/3d-models/opisthoteuthidae-dumbo-octopus-b798bba56507441fb9abf959128f5f26) — APO
+
+- [bottlenose dolphin](https://sketchfab.com/3d-models/bottlenose-dolphin-4bb04fa58d6846938e07bb38507e3f3a) — popcornbag, CC BY 4.0
+- [bluefin tuna](https://sketchfab.com/3d-models/bluefin-tuna-2509e7a719974132b7be09fe287eadc9) — tuna_3608, CC BY 4.0
+- [manta](https://sketchfab.com/3d-models/manta-cdc4752c492c43559caa4cfb528000d8) — misaooo, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+- [simple moon jellyfish baked animation](https://sketchfab.com/3d-models/simple-moon-jellyfish-baked-animation-3d911c511f2744ec9bfb99d46d2d6e14) — n-, CC BY 4.0
+- [lanternfishcache 01](https://sketchfab.com/3d-models/lanternfishcache-01-2f4cebdd22a049cdb41e76028b2e6d5c) — jasonstrougo, CC BY 4.0
+- [gulper eel eurypharynx pelecanoides](https://sketchfab.com/3d-models/gulper-eel-eurypharynx-pelecanoides-fbae0106acab48f4869141df9d8c37da) — SpaceGolby, CC BY 4.0
+- [mariana snailfish](https://sketchfab.com/3d-models/mariana-snailfish-8a16edacaa274169af8a951cfbbf813f) — fishguy, CC BY 4.0
+- [riftia pachyptila](https://sketchfab.com/3d-models/riftia-pachyptila-7ed57202b36843c08b2340bd8ac50442) — Scientart, CC BY 4.0
+
+Yeni modeller web için ölçeklendirildi. Mobil aktarım boyutunu azaltmak için dokular küçültüldü ve gerekli modellerin geometrisi sadeleştirildi. Yunus, orkinos ve fenerli balık modelleri sahnede sürü halinde gösterilir. Fenerli balık modeli bir cins veya tür teşhisi iddiası taşımayan temsili bir modeldir.
+
+Final tesliminde bir arkadaşınızdan iki derinlik senaryosundan birini ve görev raporunu denemesini isteyin. Gözlemlediğiniz bir güçlüğü ve buna göre yaptığınız değişikliği sunumda gösterin.

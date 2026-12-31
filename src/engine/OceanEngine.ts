@@ -183,6 +183,7 @@ export class OceanEngine {
   private releaseScene: () => void;
   private compiling = new Map<THREE.Group, Promise<void>>();
   private releases = new Map<THREE.Group, () => void>();
+  private requestedDiveModels = new WeakSet<THREE.Group>();
   private slowSeconds = 0;
   private reducedRatio = false;
   private clock = new THREE.Clock();
@@ -631,6 +632,8 @@ export class OceanEngine {
         if (d > 110) {
           this.unload(pc.model.group);
           pc.model = null;
+        } else if (this.currentDepth >= 0 && d < 46) {
+          this.upgradeCreature(pc, pc.model);
         }
         continue;
       }
@@ -702,11 +705,12 @@ export class OceanEngine {
       this.scene.add(built.group);
       bestCreature.model = built;
       this.warmShaders(built.group);
-      this.upgradeCreature(bestCreature, built);
     }
   }
 
   private upgradeCreature(creature: PlacedCreature3D, fallback: ProceduralCreature) {
+    if (this.requestedDiveModels.has(fallback.group)) return;
+    this.requestedDiveModels.add(fallback.group);
     const pending = loadDiveModel(creature.item.id);
     if (!pending) return;
     void pending.then(({ model, dispose }) => {
@@ -720,6 +724,7 @@ export class OceanEngine {
       group.rotation.copy(fallback.group.rotation);
       group.scale.copy(fallback.group.scale);
       group.visible = fallback.group.visible;
+      this.requestedDiveModels.add(group);
       this.releases.set(group, dispose);
       this.scene.add(group);
       creature.model = model;
