@@ -13,6 +13,7 @@ type Pose = {
 };
 
 const poses: Partial<Record<string, Pose>> = {
+  viperfish: { angles: [0, 0.18, 0], length: 3.05 },
   'dolphin-pod': { angles: [0, Math.PI / 2.4, 0], length: 2.8, animation: /swim/i, school: 3 },
   'tuna-school': { angles: [0, 0.15, 0], length: 1.35, school: 5 },
   'manta-ray': { angles: [0, 0.32, 0], length: 4.4, animation: /swim/i },

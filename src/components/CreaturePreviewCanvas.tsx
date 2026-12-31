@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { loadDiveModel } from '../engine/diveModels';
 import { retainResources } from '../engine/resources';
 import { createCreatureModel } from '../engine/procedural/species';
 import { createLandmarkModel } from '../engine/landmarks';
@@ -100,8 +101,8 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
     scene.add(particles);
 
     const landmarkInst = isLandmark ? createLandmarkModel(modelKey ?? creatureId) : null;
-    const creatureInst = isLandmark ? null : createCreatureModel(creatureId);
-    const modelGroup = landmarkInst ? landmarkInst.group : creatureInst!.group;
+    let creatureInst = isLandmark ? null : createCreatureModel(creatureId);
+    let modelGroup = landmarkInst ? landmarkInst.group : creatureInst!.group;
     scene.add(modelGroup);
     const release = retainResources(scene);
 
@@ -122,7 +123,29 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
       const [a,b] = pointers.values();
       return a && b ? Math.max(1, a.distanceTo(b)) : 1;
     };
-    const maxRadius = Math.max(18, radius * 2);
+    let maxRadius = Math.max(18, radius * 2);
+    let releaseImportedModel: (() => void) | undefined;
+    if (!isLandmark && creatureId === 'viperfish') {
+      void loadDiveModel(creatureId)?.then(({ model, dispose }) => {
+        if (disposed) {
+          dispose();
+          return;
+        }
+        const importedBounds = new THREE.Box3().setFromObject(model.group);
+        const importedCenter = importedBounds.getCenter(new THREE.Vector3());
+        const importedSphere = importedBounds.getBoundingSphere(new THREE.Sphere());
+        if (!dragging) radius = Math.max(2.2, importedSphere.radius * 2.55);
+        maxRadius = Math.max(18, radius * 2);
+        scene.remove(modelGroup);
+        creatureInst = model;
+        modelGroup = model.group;
+        modelGroup.position.sub(importedCenter);
+        scene.add(modelGroup);
+        releaseImportedModel = dispose;
+      }).catch(() => {
+        // The native preview remains usable when the GLB cannot be loaded.
+      });
+    }
     const onPointerDown = (e: PointerEvent) => {
       dom.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, new THREE.Vector2(e.clientX,e.clientY));
@@ -203,6 +226,7 @@ export const CreaturePreviewCanvas: React.FC<CreaturePreviewCanvasProps> = ({
       window.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('wheel', onWheel);
       dom.removeEventListener('webglcontextlost', onContextLost);
+      releaseImportedModel?.();
       release();
       envRT.dispose();
       renderer.dispose();

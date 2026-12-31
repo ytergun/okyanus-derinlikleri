@@ -89,3 +89,7 @@ Aşağıdaki Sketchfab modelleri aksi belirtilmedikçe [CC BY 4.0](https://creat
 Yeni modeller web için ölçeklendirildi. Mobil aktarım boyutunu azaltmak için dokular küçültüldü ve gerekli modellerin geometrisi sadeleştirildi. Yunus, orkinos ve fenerli balık modelleri sahnede sürü halinde gösterilir. Fenerli balık modeli bir cins veya tür teşhisi iddiası taşımayan temsili bir modeldir.
 
 Final tesliminde bir arkadaşınızdan iki derinlik senaryosundan birini ve görev raporunu denemesini isteyin. Gözlemlediğiniz bir güçlüğü ve buna göre yaptığınız değişikliği sunumda gösterin.
+
+### Sloane engerek balığı
+
+[World Fish GLB](https://huggingface.co/datasets/codepawl/world-fish-glb/tree/main/objects/chauliodus_sloani) veri kümesindeki *Chauliodus sloani* modeli CodePawl tarafından @nachat_dayo'nun fish-kit yöntemiyle hazırlanmıştır ve [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) kapsamında kullanılır. Web sürümü 142.744 bayttır. Model dalış sahnesi ve katalog önizlemesi için ölçeklendirildi.
