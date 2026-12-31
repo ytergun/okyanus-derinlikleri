@@ -13,6 +13,7 @@ import {
   TelemetrySnapshot,
 } from '../data/oceanData';
 import { createOceanEnvironment, OceanEnvironment } from './environment';
+import { loadDiveModel } from './diveModels';
 import { MarineSnow } from './MarineSnow';
 import { AnimatedLandmark, createLandmarkModel } from './landmarks';
 import { createCreatureModel, ProceduralCreature } from './procedural/species';
@@ -701,7 +702,32 @@ export class OceanEngine {
       this.scene.add(built.group);
       bestCreature.model = built;
       this.warmShaders(built.group);
+      this.upgradeCreature(bestCreature, built);
     }
+  }
+
+  private upgradeCreature(creature: PlacedCreature3D, fallback: ProceduralCreature) {
+    const pending = loadDiveModel(creature.item.id);
+    if (!pending) return;
+    void pending.then(({ model, dispose }) => {
+      if (this.disposed || creature.model !== fallback) {
+        dispose();
+        return;
+      }
+
+      const { group } = model;
+      group.position.copy(fallback.group.position);
+      group.rotation.copy(fallback.group.rotation);
+      group.scale.copy(fallback.group.scale);
+      group.visible = fallback.group.visible;
+      this.releases.set(group, dispose);
+      this.scene.add(group);
+      creature.model = model;
+      this.unload(fallback.group);
+      this.warmShaders(group);
+    }).catch(error => {
+      if (!this.disposed) console.warn('Dalış modeli yüklenemedi', creature.item.id, error);
+    });
   }
 
   private warmShaders(group: THREE.Group) {

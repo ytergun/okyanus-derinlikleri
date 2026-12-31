@@ -64,3 +64,15 @@ npm run test:e2e  # Tarayıcı testleri (Windows: Edge, diğer: Playwright Chrom
 ## Yapay Zekâ Kullanım Beyanı
 
 Bu projede Three.js prosedürel 3B canlı geometrilerinin, GLSL dalga/su altı gölgelendiricilerinin, yüzerlik fiziğinin ve React arayüz bileşenlerinin geliştirilmesinde yapay zekâ kodlama asistanından yararlanılmıştır. Üretilen tüm kodlar TypeScript derleyicisi (`tsc`), Vite üretim derlemesi (`npm run build`) ve tarayıcı üzerinde masaüstü/mobil görünüm ile etkileşim testlerinden geçirilerek kontrol edilmiştir.
+
+### Serbest dalış sahnesindeki canlı modelleri
+
+Aşağıdaki Sketchfab modelleri [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla kullanılır. Modeller web için optimize edildi, sahneye göre ölçeklendi ve yönlendirildi. Deniz kaplumbağası ile dev kalamarın geometrisi sadeleştirildi. Fener balığının malzemesi glTF metalik/pürüzlülük biçimine dönüştürüldü. İspermeçet balinasının kaynak dosyasındaki su yüzeyi sahneye alınmadı.
+
+- [sea turtle](https://sketchfab.com/3d-models/sea-turtle-442800e6cfe0447ba51327f863c45d7e) — C.J..Goldman
+- [great white shark](https://sketchfab.com/3d-models/great-white-shark-bf81b64f0121443da38112f706b7356f) — Sealife Fan 3
+- [sperm whale animated marine mammals series](https://sketchfab.com/3d-models/sperm-whale-animated-marine-mammals-series-37dd875ead1b44318b682a978ed53983) — nolanfa
+- [giant squid](https://sketchfab.com/3d-models/giant-squid-4823127eab7c4d8a81a9f72a96fd89db) — Bluh
+- [angler fish](https://sketchfab.com/3d-models/angler-fish-ffd60be88abc41309ed5071ecfadd4c2) — all of life
+- [vampire squid](https://sketchfab.com/3d-models/vampire-squid-4a19c53d3f8b43af884299caab48fe9d) — Razan Negm, Vanessa Celine ve Maria Drăgan
+- [opisthoteuthidae dumbo octopus](https://sketchfab.com/3d-models/opisthoteuthidae-dumbo-octopus-b798bba56507441fb9abf959128f5f26) — APO
